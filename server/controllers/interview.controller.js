@@ -195,9 +195,7 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       });
     }
 
-    user.credits -= 50;
-    await user.save();
-
+    // Create the interview first — if this fails, credits remain untouched
     const interview = await Interview.create({
       userId: user._id,
       role,
@@ -210,6 +208,10 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
         timeLimit: [60, 60, 90, 90, 120][index],
       }))
     })
+
+    // Deduct credits only after interview is successfully created
+    user.credits -= 50;
+    await user.save();
 
     res.json({
       interviewId: interview._id,
