@@ -57,7 +57,14 @@ Return strictly JSON:
 
     const aiResponse = await askAi(messages)
 
-    const parsed = JSON.parse(aiResponse);
+    // Strip markdown code fences in case AI wraps response
+    let parsed;
+    try {
+      const cleaned = aiResponse.replace(/```json|```/g, "").trim();
+      parsed = JSON.parse(cleaned);
+    } catch {
+      return res.status(500).json({ message: "AI returned invalid JSON. Please retry." });
+    }
 
     fs.unlinkSync(filepath)
 
@@ -314,8 +321,14 @@ Answer: ${answer}
 
     const aiResponse = await askAi(messages)
 
-
-    const parsed = JSON.parse(aiResponse);
+    // Strip markdown code fences in case AI wraps response
+    let parsed;
+    try {
+      const cleaned = aiResponse.replace(/```json|```/g, "").trim();
+      parsed = JSON.parse(cleaned);
+    } catch {
+      return res.status(500).json({ message: "AI returned invalid JSON. Please retry." });
+    }
 
     question.answer = answer;
     question.confidence = parsed.confidence;

@@ -6,6 +6,7 @@ const connectDb = async () => {
         console.log("DataBase Connected")
     } catch (error) {
         console.log(`DataBase Error ${error}`)
+        throw error  // re-throw so the caller's .catch() is triggered
     }
 }
 
