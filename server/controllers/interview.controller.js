@@ -77,6 +77,14 @@ Return strictly JSON:
       fs.unlinkSync(req.file.path);
     }
 
+    const code = error?.code;
+    if (code === "OPENROUTER_TIMEOUT") {
+      return res.status(504).json({ message: "AI request timed out. Please try again." });
+    }
+    if (String(code || "").startsWith("OPENROUTER_UPSTREAM")) {
+      return res.status(503).json({ message: "AI service temporarily unavailable. Please try again." });
+    }
+
     return res.status(500).json({ message: error.message });
   }
 };
@@ -218,7 +226,15 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       questions: interview.questions
     });
   } catch (error) {
-    return res.status(500).json({message:`failed to create interview ${error}`})
+    const code = error?.code;
+    if (code === "OPENROUTER_TIMEOUT") {
+      return res.status(504).json({ message: "AI request timed out. Please try again." });
+    }
+    if (String(code || "").startsWith("OPENROUTER_UPSTREAM")) {
+      return res.status(503).json({ message: "AI service temporarily unavailable. Please try again." });
+    }
+
+    return res.status(500).json({ message: `failed to create interview ${error}` });
   }
 }
 
@@ -328,6 +344,14 @@ Answer: ${answer}
 
     return res.status(200).json({feedback :parsed.feedback})
   } catch (error) {
+    const code = error?.code;
+    if (code === "OPENROUTER_TIMEOUT") {
+      return res.status(504).json({ message: "AI request timed out. Please try again." });
+    }
+    if (String(code || "").startsWith("OPENROUTER_UPSTREAM")) {
+      return res.status(503).json({ message: "AI service temporarily unavailable. Please try again." });
+    }
+
     return res.status(500).json({message:`failed to submit answer ${error}`})
 
   }
