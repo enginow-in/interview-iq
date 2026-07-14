@@ -24,7 +24,14 @@ app.use("/api/interview" , interviewRouter)
 app.use("/api/payment" , paymentRouter)
 
 const PORT = process.env.PORT || 6000
-app.listen(PORT , ()=>{
+
+// Connect to DB first, then start the server
+// This ensures no requests are accepted before the database is ready
+connectDb().then(() => {
+  app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`)
-    connectDb()
+  })
+}).catch((err) => {
+  console.error(`Failed to connect to database: ${err}`)
+  process.exit(1)
 })
