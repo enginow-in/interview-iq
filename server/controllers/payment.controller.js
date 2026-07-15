@@ -55,6 +55,7 @@ export const verifyPayment = async (req,res) => {
 
      const payment = await Payment.findOne({
       razorpayOrderId: razorpay_order_id,
+      userId: req.userId,
     });
 
     if (!payment) {
