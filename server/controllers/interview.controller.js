@@ -4,6 +4,95 @@ import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
 
+const safeParseJson = (aiResponse, { requiredKeys = [], validateFn } = {}) => {
+  const raw = typeof aiResponse === "string" ? aiResponse : "";
+
+  // Extract the first JSON object in the response (handles trailing text).
+  const match = raw.match(/\{[\s\S]*\}/);
+  if (!match) {
+    return { ok: false, errorMessage: "AI response does not contain a JSON object.", raw };
+  }
+
+  const jsonStr = match[0];
+
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonStr);
+  } catch (e) {
+    return {
+      ok: false,
+      errorMessage: `AI returned malformed JSON: ${e?.message || "unknown error"}`,
+      raw,
+      jsonStr,
+    };
+  }
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, errorMessage: "Parsed JSON is not an object.", raw, jsonStr };
+  }
+
+  for (const key of requiredKeys) {
+    if (!(key in parsed)) {
+      return { ok: false, errorMessage: `Missing required field: ${key}`, raw, jsonStr };
+    }
+  }
+
+  // Common type validations for our known schemas.
+  if (typeof parsed.confidence !== "undefined" && typeof parsed.confidence !== "number") {
+    return { ok: false, errorMessage: "Field confidence must be a number.", raw, jsonStr };
+  }
+  if (typeof parsed.communication !== "undefined" && typeof parsed.communication !== "number") {
+    return { ok: false, errorMessage: "Field communication must be a number.", raw, jsonStr };
+  }
+  if (typeof parsed.correctness !== "undefined" && typeof parsed.correctness !== "number") {
+    return { ok: false, errorMessage: "Field correctness must be a number.", raw, jsonStr };
+  }
+  if (typeof parsed.finalScore !== "undefined" && typeof parsed.finalScore !== "number") {
+    return { ok: false, errorMessage: "Field finalScore must be a number.", raw, jsonStr };
+  }
+
+  if (typeof parsed.feedback !== "undefined" && typeof parsed.feedback !== "string") {
+    return { ok: false, errorMessage: "Field feedback must be a string.", raw, jsonStr };
+  }
+
+  if (Array.isArray(parsed.projects) && !parsed.projects.every((p) => typeof p === "string")) {
+    return { ok: false, errorMessage: "Field projects must be an array of strings.", raw, jsonStr };
+  }
+  if (Array.isArray(parsed.skills) && !parsed.skills.every((s) => typeof s === "string")) {
+    return { ok: false, errorMessage: "Field skills must be an array of strings.", raw, jsonStr };
+  }
+
+  if (typeof validateFn === "function") {
+    const res = validateFn(parsed);
+    if (res === true) return { ok: true, value: parsed };
+    if (typeof res === "string") {
+      return { ok: false, errorMessage: res, raw, jsonStr };
+    }
+    if (res && res.ok === false) {
+      return res;
+    }
+  }
+
+  return { ok: true, value: parsed };
+};
+
+const retryParseJsonOnce = async (messages, parseConfig, buildRetryMessages) => {
+  const aiResponse1 = await askAi(messages);
+  const parsed1 = safeParseJson(aiResponse1, parseConfig);
+  if (parsed1.ok) return { parsed: parsed1.value, raw: aiResponse1, error: null };
+
+  const retryMessages = buildRetryMessages(messages);
+  const aiResponse2 = await askAi(retryMessages);
+  const parsed2 = safeParseJson(aiResponse2, parseConfig);
+  if (parsed2.ok) return { parsed: parsed2.value, raw: aiResponse2, error: null };
+
+  return {
+    parsed: null,
+    raw: aiResponse2,
+    error: parsed2.errorMessage || parsed1.errorMessage || "Invalid JSON from AI",
+  };
+};
+
 export const analyzeResume = async (req, res) => {
   try {
     if (!req.file) {
@@ -55,12 +144,40 @@ Return strictly JSON:
     ];
 
 
-    const aiResponse = await askAi(messages)
+    const parseConfig = {
+      requiredKeys: ["role", "experience", "projects", "skills"],
+      validateFn: (p) => {
+        if (typeof p.role !== "string" || !p.role.trim()) return "Field role must be a non-empty string.";
+        if (typeof p.experience !== "string" || !p.experience.trim()) return "Field experience must be a non-empty string.";
+        if (!Array.isArray(p.projects)) return "Field projects must be an array.";
+        if (!Array.isArray(p.skills)) return "Field skills must be an array.";
+        if (!p.projects.every((x) => typeof x === "string")) return "Field projects must be an array of strings.";
+        if (!p.skills.every((x) => typeof x === "string")) return "Field skills must be an array of strings.";
+        return true;
+      },
+    };
 
-    const parsed = JSON.parse(aiResponse);
+    const retryResult = await retryParseJsonOnce(messages, parseConfig, (baseMessages) => {
+      const stricter = [
+        ...baseMessages,
+        {
+          role: "system",
+          content: "Return ONLY valid JSON. No markdown. No trailing text.",
+        },
+      ];
+      return stricter;
+    });
+
+    if (!retryResult.parsed) {
+      fs.unlinkSync(filepath);
+      return res.status(502).json({
+        message: `AI returned invalid JSON: ${retryResult.error}`,
+      });
+    }
+
+    const parsed = retryResult.parsed;
 
     fs.unlinkSync(filepath)
-
 
     res.json({
       role: parsed.role,
@@ -312,10 +429,36 @@ Answer: ${answer}
     ];
 
 
-    const aiResponse = await askAi(messages)
+    const parseConfig = {
+      requiredKeys: ["confidence", "communication", "correctness", "finalScore", "feedback"],
+      validateFn: (p) => {
+        const numsOk = [p.confidence, p.communication, p.correctness, p.finalScore].every(
+          (n) => typeof n === "number" && Number.isFinite(n)
+        );
+        if (!numsOk) return "Score fields (confidence, communication, correctness, finalScore) must be finite numbers.";
+        if (typeof p.feedback !== "string" || !p.feedback.trim()) return "Field feedback must be a non-empty string.";
+        return true;
+      },
+    };
 
+    const retryResult = await retryParseJsonOnce(messages, parseConfig, (baseMessages) => {
+      return [
+        ...baseMessages,
+        {
+          role: "system",
+          content:
+            "Return ONLY valid JSON. No markdown. No trailing text. Do not include any explanation.",
+        },
+      ];
+    });
 
-    const parsed = JSON.parse(aiResponse);
+    if (!retryResult.parsed) {
+      return res.status(502).json({
+        message: `AI returned invalid JSON: ${retryResult.error}`,
+      });
+    }
+
+    const parsed = retryResult.parsed;
 
     question.answer = answer;
     question.confidence = parsed.confidence;
