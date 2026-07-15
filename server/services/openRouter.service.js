@@ -30,3 +30,11 @@ export const askAi = async (messages) => {
 
     }
 }
+
+// Helper: fetch raw AI content and (optionally) parse it with a provided function.
+// parseFn should be (raw: string) => any.
+export const askAiWithParse = async (messages, parseFn) => {
+    const raw = await askAi(messages);
+    const parsed = typeof parseFn === "function" ? parseFn(raw) : undefined;
+    return { raw, parsed };
+};
