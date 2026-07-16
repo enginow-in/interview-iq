@@ -3,6 +3,7 @@ import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
+import { parseJSONFromAI } from "../utils/jsonParser.js";
 
 export const analyzeResume = async (req, res) => {
   try {
@@ -57,7 +58,7 @@ Return strictly JSON:
 
     const aiResponse = await askAi(messages)
 
-    const parsed = JSON.parse(aiResponse);
+    const parsed = parseJSONFromAI(aiResponse);
 
     fs.unlinkSync(filepath)
 
@@ -134,66 +135,67 @@ export const generateQuestion = async (req, res) => {
     }
 
     const messages = [
-
       {
         role: "system",
         content: `
-You are a real human interviewer conducting a professional interview.
-
-Speak in simple, natural English as if you are directly talking to the candidate.
-
-Generate exactly 5 interview questions.
-
-Strict Rules:
-- Each question must contain between 15 and 25 words.
-- Each question must be a single complete sentence.
-- Do NOT number them.
-- Do NOT add explanations.
-- Do NOT add extra text before or after.
-- One question per line only.
-- Keep language simple and conversational.
-- Questions must feel practical and realistic.
+You are a professional human interviewer. Based on the candidate’s role, experience, mode, projects, skills, and resume details, generate exactly 5 interview questions along with an ideal/exemplar response for each question.
 
 Difficulty progression:
-Question 1 → easy  
-Question 2 → easy  
-Question 3 → medium  
-Question 4 → medium  
-Question 5 → hard  
+Question 1 → easy
+Question 2 → easy
+Question 3 → medium
+Question 4 → medium
+Question 5 → hard
 
-Make questions based on the candidate’s role, experience,interviewMode, projects, skills, and resume details.
+Strict Rules for Questions:
+- Each question must be a single, complete sentence.
+- Keep language simple, practical, and conversational.
+- Each question must contain between 15 and 25 words.
+
+Strict Rules for Ideal Answers:
+- Provide a clear, structured, and comprehensive exemplar answer (between 30 and 60 words) that demonstrates how a top candidate would answer the question.
+
+Return STRICTLY a valid JSON array matching this format:
+[
+  {
+    "question": "string",
+    "idealAnswer": "string"
+  }
+]
 `
-      }
-      ,
+      },
       {
         role: "user",
         content: userPrompt
       }
     ];
 
-
     const aiResponse = await askAi(messages)
 
     if (!aiResponse || !aiResponse.trim()) {
-           
       return res.status(500).json({
         message: "AI returned empty response."
       });
-
     }
 
-    const questionsArray = aiResponse
-      .split("\n")
-      .map(q => q.trim())
-      .filter(q => q.length > 0)
-      .slice(0, 5);
-
-    if (questionsArray.length === 0) {
-      
+    let questionsArray = [];
+    try {
+      questionsArray = parseJSONFromAI(aiResponse);
+    } catch (parseError) {
+      console.error("AI response parsing failed:", parseError);
       return res.status(500).json({
-        message: "AI failed to generate questions."
+        message: "AI failed to generate structured questions."
       });
     }
+
+    if (!Array.isArray(questionsArray) || questionsArray.length === 0) {
+      return res.status(500).json({
+        message: "AI failed to generate a list of questions."
+      });
+    }
+
+    // Limit to exactly 5 questions
+    questionsArray = questionsArray.slice(0, 5);
 
     user.credits -= 50;
     await user.save();
@@ -205,7 +207,8 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       mode,
       resumeText: safeResume,
       questions: questionsArray.map((q, index) => ({
-        question: q,
+        question: q.question || q,
+        idealAnswer: q.idealAnswer || "No exemplar answer available.",
         difficulty: ["easy", "easy", "medium", "medium", "hard"][index],
         timeLimit: [60, 60, 90, 90, 120][index],
       }))
@@ -315,7 +318,7 @@ Answer: ${answer}
     const aiResponse = await askAi(messages)
 
 
-    const parsed = JSON.parse(aiResponse);
+    const parsed = parseJSONFromAI(aiResponse);
 
     question.answer = answer;
     question.confidence = parsed.confidence;
@@ -389,6 +392,8 @@ export const finishInterview = async (req,res) => {
         confidence: q.confidence || 0,
         communication: q.communication || 0,
         correctness: q.correctness || 0,
+        idealAnswer: q.idealAnswer || "No exemplar answer available.",
+        answer: q.answer || "",
       })),
     })
   } catch (error) {
