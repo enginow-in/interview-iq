@@ -443,6 +443,8 @@ export const getInterviewReport = async (req,res) => {
       : 0;
 
        return res.json({
+      _id: interview._id,
+      isPublic: interview.isPublic || false,
       finalScore: interview.finalScore,
       confidence: Number(avgConfidence.toFixed(1)),
       communication: Number(avgCommunication.toFixed(1)),
@@ -455,6 +457,247 @@ export const getInterviewReport = async (req,res) => {
   }
 }
 
+export const togglePublicStatus = async (req, res) => {
+  try {
+    const interview = await Interview.findOne({ _id: req.params.id, userId: req.userId });
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found or unauthorized" });
+    }
+    interview.isPublic = !interview.isPublic;
+    await interview.save();
+    return res.status(200).json({ isPublic: interview.isPublic });
+  } catch (error) {
+    return res.status(500).json({ message: `failed to toggle status ${error}` });
+  }
+};
+
+export const getSharedInterviewReport = async (req, res) => {
+  try {
+    const interview = await Interview.findOne({ _id: req.params.id, isPublic: true });
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found or is private" });
+    }
+
+    const totalQuestions = interview.questions.length;
+    let totalConfidence = 0;
+    let totalCommunication = 0;
+    let totalCorrectness = 0;
+
+    interview.questions.forEach((q) => {
+      totalConfidence += q.confidence || 0;
+      totalCommunication += q.communication || 0;
+      totalCorrectness += q.correctness || 0;
+    });
+
+    const avgConfidence = totalQuestions ? totalConfidence / totalQuestions : 0;
+  "correctness": number,
+  "finalScore": number,
+  "feedback": "short human feedback"
+}
+`
+      }
+      ,
+      {
+        role: "user",
+        content: `
+Question: ${question.question}
+Answer: ${answer}
+`
+      }
+    ];
 
 
+    const aiResponse = await askAi(messages)
 
+
+    const parsed = JSON.parse(aiResponse);
+
+    question.answer = answer;
+    question.confidence = parsed.confidence;
+    question.communication = parsed.communication;
+    question.correctness = parsed.correctness;
+    question.score = parsed.finalScore;
+    question.feedback = parsed.feedback;
+    await interview.save();
+
+
+    return res.status(200).json({feedback :parsed.feedback})
+  } catch (error) {
+    return res.status(500).json({message:`failed to submit answer ${error}`})
+
+  }
+}
+
+
+export const finishInterview = async (req,res) => {
+  try {
+    const {interviewId} = req.body
+    const interview = await Interview.findById(interviewId)
+    if(!interview){
+      return res.status(400).json({message:"failed to find Interview"})
+    }
+
+    const totalQuestions = interview.questions.length;
+
+    let totalScore = 0;
+    let totalConfidence = 0;
+    let totalCommunication = 0;
+    let totalCorrectness = 0;
+
+    interview.questions.forEach((q) => {
+      totalScore += q.score || 0;
+      totalConfidence += q.confidence || 0;
+      totalCommunication += q.communication || 0;
+      totalCorrectness += q.correctness || 0;
+    });
+
+    const finalScore = totalQuestions
+      ? totalScore / totalQuestions
+      : 0;
+
+    const avgConfidence = totalQuestions
+      ? totalConfidence / totalQuestions
+      : 0;
+
+    const avgCommunication = totalQuestions
+      ? totalCommunication / totalQuestions
+      : 0;
+
+    const avgCorrectness = totalQuestions
+      ? totalCorrectness / totalQuestions
+      : 0;
+
+    interview.finalScore = finalScore;
+    interview.status = "completed";
+
+    await interview.save();
+
+    return res.status(200).json({
+       finalScore: Number(finalScore.toFixed(1)),
+      confidence: Number(avgConfidence.toFixed(1)),
+      communication: Number(avgCommunication.toFixed(1)),
+      correctness: Number(avgCorrectness.toFixed(1)),
+      questionWiseScore: interview.questions.map((q) => ({
+        question: q.question,
+        score: q.score || 0,
+        feedback: q.feedback || "",
+        confidence: q.confidence || 0,
+        communication: q.communication || 0,
+        correctness: q.correctness || 0,
+      })),
+    })
+  } catch (error) {
+    return res.status(500).json({message:`failed to finish Interview ${error}`})
+  }
+}
+
+
+export const getMyInterviews = async (req,res) => {
+  try {
+    const interviews = await Interview.find({userId:req.userId})
+    .sort({ createdAt: -1 })
+    .select("role experience mode finalScore status createdAt");
+
+    return res.status(200).json(interviews)
+
+  } catch (error) {
+     return res.status(500).json({message:`failed to find currentUser Interview ${error}`})
+  }
+}
+
+export const getInterviewReport = async (req,res) => {
+  try {
+    const interview = await Interview.findById(req.params.id)
+
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found" });
+    }
+
+
+    const totalQuestions = interview.questions.length;
+
+    let totalConfidence = 0;
+    let totalCommunication = 0;
+    let totalCorrectness = 0;
+
+    interview.questions.forEach((q) => {
+      totalConfidence += q.confidence || 0;
+      totalCommunication += q.communication || 0;
+      totalCorrectness += q.correctness || 0;
+    });
+    const avgConfidence = totalQuestions
+      ? totalConfidence / totalQuestions
+      : 0;
+
+    const avgCommunication = totalQuestions
+      ? totalCommunication / totalQuestions
+      : 0;
+
+    const avgCorrectness = totalQuestions
+      ? totalCorrectness / totalQuestions
+      : 0;
+
+    return res.json({
+      _id: interview._id,
+      isPublic: interview.isPublic || false,
+      finalScore: interview.finalScore,
+      confidence: Number(avgConfidence.toFixed(1)),
+      communication: Number(avgCommunication.toFixed(1)),
+      correctness: Number(avgCorrectness.toFixed(1)),
+      questionWiseScore: interview.questions
+    });
+
+  } catch (error) {
+    return res.status(500).json({message:`failed to find currentUser Interview report ${error}`})
+  }
+}
+
+export const togglePublicStatus = async (req, res) => {
+  try {
+    const interview = await Interview.findOne({ _id: req.params.id, userId: req.userId });
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found or unauthorized" });
+    }
+    interview.isPublic = !interview.isPublic;
+    await interview.save();
+    return res.status(200).json({ isPublic: interview.isPublic });
+  } catch (error) {
+    return res.status(500).json({ message: `failed to toggle status ${error}` });
+  }
+};
+
+export const getSharedInterviewReport = async (req, res) => {
+  try {
+    const interview = await Interview.findOne({ _id: req.params.id, isPublic: true });
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found or is private" });
+    }
+
+    const totalQuestions = interview.questions.length;
+    let totalConfidence = 0;
+    let totalCommunication = 0;
+    let totalCorrectness = 0;
+
+    interview.questions.forEach((q) => {
+      totalConfidence += q.confidence || 0;
+      totalCommunication += q.communication || 0;
+      totalCorrectness += q.correctness || 0;
+    });
+
+    const avgConfidence = totalQuestions ? totalConfidence / totalQuestions : 0;
+    const avgCommunication = totalQuestions ? totalCommunication / totalQuestions : 0;
+    const avgCorrectness = totalQuestions ? totalCorrectness / totalQuestions : 0;
+
+    return res.json({
+      _id: interview._id,
+      isPublic: true,
+      finalScore: interview.finalScore,
+      confidence: Number(avgConfidence.toFixed(1)),
+      communication: Number(avgCommunication.toFixed(1)),
+      correctness: Number(avgCorrectness.toFixed(1)),
+      questionWiseScore: interview.questions
+    });
+  } catch (error) {
+    return res.status(500).json({ message: `failed to fetch shared report ${error}` });
+  }
+};

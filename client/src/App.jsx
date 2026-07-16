@@ -10,6 +10,8 @@ import InterviewPage from './pages/InterviewPage'
 import InterviewHistory from './pages/InterviewHistory'
 import Pricing from './pages/Pricing'
 import InterviewReport from './pages/InterviewReport'
+import Dashboard from './pages/Dashboard'
+import SharedReport from './pages/SharedReport'
 
 export const ServerUrl  = "http://localhost:8000"
 
@@ -37,6 +39,8 @@ function App() {
       <Route path='/history' element={<InterviewHistory/>}/>
       <Route path='/pricing' element={<Pricing/>}/>
       <Route path='/report/:id' element={<InterviewReport/>}/>
+      <Route path='/shared/:id' element={<SharedReport/>}/>
+      <Route path='/dashboard' element={<Dashboard/>}/>
 
 
 
