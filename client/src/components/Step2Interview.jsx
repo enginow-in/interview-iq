@@ -29,6 +29,7 @@ function Step2Interview({ interviewData, onFinish }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [voiceGender, setVoiceGender] = useState("female");
   const [subtitle, setSubtitle] = useState("");
+  const [micError, setMicError] = useState("");
 
 
   const videoRef = useRef(null);
@@ -203,7 +204,10 @@ function Step2Interview({ interviewData, onFinish }) {
 
 
   useEffect(() => {
-    if (!("webkitSpeechRecognition" in window)) return;
+    if (!("webkitSpeechRecognition" in window)) {
+      setMicError("Speech recognition is not supported in this browser. Please use Chrome.");
+      return;
+    }
 
     const recognition = new window.webkitSpeechRecognition();
     recognition.lang = "en-US";
@@ -215,6 +219,16 @@ function Step2Interview({ interviewData, onFinish }) {
         event.results[event.results.length - 1][0].transcript;
 
       setAnswer((prev) => prev + " " + transcript);
+      setMicError("");
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error === 'not-allowed') {
+        setMicError("Microphone access denied. Please allow microphone permissions.");
+        setIsMicOn(false);
+      } else {
+        console.error("Speech recognition error:", event.error);
+      }
     };
 
     recognitionRef.current = recognition;
@@ -411,6 +425,11 @@ setIsSubmitting(false)
             value={answer}
             className="flex-1 bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus:ring-2 focus:ring-emerald-500 transition text-gray-800" />
 
+          {micError && (
+            <div className="mt-2 text-sm text-red-500 font-medium px-2">
+              {micError}
+            </div>
+          )}
 
          {!feedback ? ( <div className='flex items-center gap-4 mt-6'>
             <motion.button
