@@ -1,7 +1,7 @@
 import express from "express"
 import isAuth from "../middlewares/isAuth.js"
 import { upload } from "../middlewares/multer.js"
-import { analyzeResume, finishInterview, generateQuestion, getInterviewReport, getMyInterviews, submitAnswer } from "../controllers/interview.controller.js"
+import { analyzeResume, finishInterview, generateQuestion, getInterviewReport, getMyInterviews, submitAnswer, togglePublicStatus, getSharedInterviewReport } from "../controllers/interview.controller.js"
 
 
 
@@ -15,6 +15,9 @@ interviewRouter.post("/finish",isAuth,finishInterview)
 
 interviewRouter.get("/get-interview",isAuth,getMyInterviews)
 interviewRouter.get("/report/:id",isAuth,getInterviewReport)
+
+interviewRouter.patch("/toggle-public/:id", isAuth, togglePublicStatus)
+interviewRouter.get("/shared/:id", getSharedInterviewReport)
 
 
 

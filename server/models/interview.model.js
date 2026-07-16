@@ -43,6 +43,10 @@ const interviewSchema = new mongoose.Schema({
       type: String,
       enum: ["Incompleted", "completed"],
       default: "Incompleted",
+    },
+    isPublic: {
+        type: Boolean,
+        default: false
     }
 },{timestamps:true})
 
