@@ -3,6 +3,7 @@ import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
+import { sendInterviewReportEmail } from "../services/email.service.js";
 
 export const analyzeResume = async (req, res) => {
   try {
@@ -376,6 +377,28 @@ export const finishInterview = async (req,res) => {
     interview.status = "completed";
 
     await interview.save();
+
+    try {
+      const user = await User.findById(interview.userId);
+      if (user && user.emailNotifications && user.email) {
+        const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+        const reportLink = `${clientUrl}/report/${interview._id}`;
+        
+        sendInterviewReportEmail(
+          user.email,
+          user.name,
+          {
+            role: interview.role,
+            finalScore: Number(finalScore.toFixed(1)),
+            mode: interview.mode,
+            experience: interview.experience
+          },
+          reportLink
+        );
+      }
+    } catch (emailErr) {
+      console.error("Error triggering email notification:", emailErr);
+    }
 
     return res.status(200).json({
        finalScore: Number(finalScore.toFixed(1)),

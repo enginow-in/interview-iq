@@ -13,6 +13,10 @@ const userSchema = new mongoose.Schema({
     credits:{
         type:Number,
         default:100
+    },
+    emailNotifications: {
+        type: Boolean,
+        default: true
     }
 
 }, {timestamps:true})
