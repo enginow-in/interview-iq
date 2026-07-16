@@ -268,8 +268,8 @@ Evaluate naturally and fairly, like a real person would.
 Score the answer in these areas (0 to 10):
 
 1. Confidence – Does the answer sound clear, confident, and well-presented?
-2. Communication – Is the language simple, clear, and easy to understand?
-3. Correctness – Is the answer accurate, relevant, and complete?
+2. Communication – Is the language simple, clear, and easy to understand? (If it's code, consider readability and structure.)
+3. Correctness – Is the answer accurate, relevant, and complete? (If it's code, evaluate syntax, logic, and efficiency.)
 
 Rules:
 - Be realistic and unbiased.

@@ -10,6 +10,7 @@ import { useEffect } from 'react'
 import axios from "axios"
 import { ServerUrl } from '../App'
 import { BsArrowRight } from 'react-icons/bs'
+import CodeEditor from './CodeEditor'
 
 function Step2Interview({ interviewData, onFinish }) {
   const { interviewId, questions, userName } = interviewData;
@@ -29,6 +30,7 @@ function Step2Interview({ interviewData, onFinish }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [voiceGender, setVoiceGender] = useState("female");
   const [subtitle, setSubtitle] = useState("");
+  const [isCodeMode, setIsCodeMode] = useState(false);
 
 
   const videoRef = useRef(null);
@@ -398,18 +400,28 @@ setIsSubmitting(false)
 
 
           {!isIntroPhase && (<div className='relative mb-6 bg-gray-50 p-4 sm:p-6 rounded-2xl border border-gray-200 shadow-sm'>
-            <p className='text-xs sm:text-sm text-gray-400 mb-2'>
-              Question {currentIndex + 1} of {questions.length}
+            <p className='text-xs sm:text-sm text-gray-400 mb-2 flex justify-between'>
+              <span>Question {currentIndex + 1} of {questions.length}</span>
+              <button 
+                onClick={() => setIsCodeMode(!isCodeMode)} 
+                className="text-emerald-600 font-medium hover:underline">
+                {isCodeMode ? "Switch to Text/Voice" : "Switch to Code Editor"}
+              </button>
             </p>
 
             <div className='text-base sm:text-lg font-semibold text-gray-800 leading-relaxed '>{currentQuestion?.question}</div>
           </div>)
           }
-          <textarea
-            placeholder="Type your answer here..."
-            onChange={(e) => setAnswer(e.target.value)}
-            value={answer}
-            className="flex-1 bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus:ring-2 focus:ring-emerald-500 transition text-gray-800" />
+
+          {isCodeMode ? (
+             <CodeEditor value={answer} onChange={setAnswer} />
+          ) : (
+            <textarea
+              placeholder="Type your answer here..."
+              onChange={(e) => setAnswer(e.target.value)}
+              value={answer}
+              className="flex-1 bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus:ring-2 focus:ring-emerald-500 transition text-gray-800" />
+          )}
 
 
          {!feedback ? ( <div className='flex items-center gap-4 mt-6'>
