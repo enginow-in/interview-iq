@@ -148,7 +148,8 @@ function Step1SetUp({ onStart }) {
                             <FaUserTie className='absolute top-4 left-4 text-gray-400' />
 
                             <input type='text' placeholder='Enter role'
-                                className='w-full pl-12 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 outline-none transition'
+                                disabled={loading || analyzing}
+                                className='w-full pl-12 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 outline-none transition disabled:bg-gray-100 disabled:text-gray-400'
                                 onChange={(e) => setRole(e.target.value)} value={role} />
                         </div>
 
@@ -157,7 +158,8 @@ function Step1SetUp({ onStart }) {
                             <FaBriefcase className='absolute top-4 left-4 text-gray-400' />
 
                             <input type='text' placeholder='Experience (e.g. 2 years)'
-                                className='w-full pl-12 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 outline-none transition'
+                                disabled={loading || analyzing}
+                                className='w-full pl-12 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 outline-none transition disabled:bg-gray-100 disabled:text-gray-400'
                                 onChange={(e) => setExperience(e.target.value)} value={experience} />
 
 
@@ -165,8 +167,9 @@ function Step1SetUp({ onStart }) {
                         </div>
 
                         <select value={mode}
+                            disabled={loading || analyzing}
                             onChange={(e) => setMode(e.target.value)}
-                            className='w-full py-3 px-4 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 outline-none transition'>
+                            className='w-full py-3 px-4 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 outline-none transition disabled:bg-gray-100 disabled:text-gray-400'>
 
                             <option value="Technical">Technical Interview</option>
                             <option value="HR">HR Interview</option>
@@ -175,15 +178,22 @@ function Step1SetUp({ onStart }) {
 
                         {!analysisDone && (
                             <motion.div
-                                whileHover={{ scale: 1.02 }}
-                                onClick={() => document.getElementById("resumeUpload").click()}
-                                className='border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer hover:border-green-500 hover:bg-green-50 transition'>
+                                whileHover={loading || analyzing ? {} : { scale: 1.02 }}
+                                onClick={() => {
+                                    if (!loading && !analyzing) {
+                                        document.getElementById("resumeUpload").click();
+                                    }
+                                }}
+                                className={`border-2 border-dashed border-gray-300 rounded-xl p-8 text-center transition ${
+                                    loading || analyzing ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:border-green-500 hover:bg-green-50'
+                                }`}>
 
                                 <FaFileUpload className='text-4xl mx-auto text-green-600 mb-3' />
 
                                 <input type="file"
                                     accept="application/pdf"
                                     id="resumeUpload"
+                                    disabled={loading || analyzing}
                                     className='hidden'
                                     onChange={(e) => setResumeFile(e.target.files[0])} />
 
@@ -193,13 +203,14 @@ function Step1SetUp({ onStart }) {
 
                                 {resumeFile && (
                                     <motion.button
-                                        whileHover={{ scale: 1.02 }}
+                                        disabled={loading || analyzing}
+                                        whileHover={loading || analyzing ? {} : { scale: 1.02 }}
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             handleUploadResume()
                                         }}
 
-                                        className='mt-4 bg-gray-900 text-white px-5 py-2 rounded-lg hover:bg-gray-800 transition'>
+                                        className='mt-4 bg-gray-900 text-white px-5 py-2 rounded-lg hover:bg-gray-800 transition disabled:bg-gray-600 disabled:cursor-not-allowed'>
                                         {analyzing ? "Analyzing..." : "Analyze Resume"}
 
 
@@ -251,11 +262,11 @@ function Step1SetUp({ onStart }) {
 
                         <motion.button
                         onClick={handleStart}
-                            disabled={!role || !experience || loading}
-                            whileHover={{ scale: 1.03 }}
-                            whileTap={{ scale: 0.95 }}
-                            className='w-full disabled:bg-gray-600 bg-green-600 hover:bg-green-700 text-white py-3 rounded-full text-lg font-semibold transition duration-300 shadow-md'>
-                            {loading ? "Staring...":"Start Interview"}
+                            disabled={!role || !experience || loading || analyzing}
+                            whileHover={loading || analyzing ? {} : { scale: 1.03 }}
+                            whileTap={loading || analyzing ? {} : { scale: 0.95 }}
+                            className='w-full disabled:bg-gray-600 disabled:cursor-not-allowed bg-green-600 hover:bg-green-700 text-white py-3 rounded-full text-lg font-semibold transition duration-300 shadow-md'>
+                            {loading ? "Starting...":"Start Interview"}
 
 
                         </motion.button>
