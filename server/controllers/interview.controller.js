@@ -1,4 +1,5 @@
 import fs from "fs"
+import mongoose from "mongoose"
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
@@ -227,8 +228,24 @@ export const submitAnswer = async (req, res) => {
   try {
     const { interviewId, questionIndex, answer, timeTaken } = req.body
 
-    const interview = await Interview.findById(interviewId)
-    const question = interview.questions[questionIndex]
+    if (!mongoose.isValidObjectId(interviewId)) {
+      return res.status(400).json({ message: "Invalid interview id" })
+    }
+
+    // Enforce ownership: only the interview owner may submit answers.
+    const interview = await Interview.findOne({ _id: interviewId, userId: req.userId })
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found" })
+    }
+
+    // Guard against invalid/out-of-range questionIndex (refresh, desync,
+    // duplicate submission) which otherwise throws a TypeError.
+    const index = Number(questionIndex)
+    if (!Number.isInteger(index) || index < 0 || index >= interview.questions.length) {
+      return res.status(400).json({ message: "Invalid question index" })
+    }
+
+    const question = interview.questions[index]
 
     // If no answer
     if (!answer) {
@@ -337,9 +354,15 @@ Answer: ${answer}
 export const finishInterview = async (req,res) => {
   try {
     const {interviewId} = req.body
-    const interview = await Interview.findById(interviewId)
+
+    if (!mongoose.isValidObjectId(interviewId)) {
+      return res.status(400).json({ message: "Invalid interview id" })
+    }
+
+    // Enforce ownership: only the interview owner may finish it.
+    const interview = await Interview.findOne({ _id: interviewId, userId: req.userId })
     if(!interview){
-      return res.status(400).json({message:"failed to find Interview"})
+      return res.status(404).json({message:"Interview not found"})
     }
 
     const totalQuestions = interview.questions.length;
@@ -412,7 +435,14 @@ export const getMyInterviews = async (req,res) => {
 
 export const getInterviewReport = async (req,res) => {
   try {
-    const interview = await Interview.findById(req.params.id)
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid interview id" });
+    }
+
+    // Enforce ownership: MongoDB ObjectIds are not secret and appear in the
+    // report URL, so an existence-only check would let any authenticated user
+    // read another user's report by guessing/enumerating ids.
+    const interview = await Interview.findOne({ _id: req.params.id, userId: req.userId })
 
     if (!interview) {
       return res.status(404).json({ message: "Interview not found" });
