@@ -195,9 +195,9 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       });
     }
 
-    user.credits -= 50;
-    await user.save();
-
+    // Create the interview first. If this fails it throws into the catch
+    // block below and the user's credits are left untouched. Deducting
+    // credits before this point would permanently lose them on a DB failure.
     const interview = await Interview.create({
       userId: user._id,
       role,
@@ -210,6 +210,10 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
         timeLimit: [60, 60, 90, 90, 120][index],
       }))
     })
+
+    // Only deduct credits after the interview has been saved successfully.
+    user.credits -= 50;
+    await user.save();
 
     res.json({
       interviewId: interview._id,
