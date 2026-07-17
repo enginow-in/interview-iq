@@ -29,6 +29,7 @@ function Step2Interview({ interviewData, onFinish }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [voiceGender, setVoiceGender] = useState("female");
   const [subtitle, setSubtitle] = useState("");
+  const [submitError, setSubmitError] = useState(null);
 
 
   const videoRef = useRef(null);
@@ -247,6 +248,7 @@ function Step2Interview({ interviewData, onFinish }) {
 
   const submitAnswer = async () => {
     if (isSubmitting) return;
+    setSubmitError(null);
     stopMic()
     setIsSubmitting(true)
 
@@ -263,14 +265,19 @@ function Step2Interview({ interviewData, onFinish }) {
       speakText(result.data.feedback)
       setIsSubmitting(false)
     } catch (error) {
-console.log(error)
-setIsSubmitting(false)
+      console.log(error)
+      setIsSubmitting(false)
+      const message =
+        error.response?.data?.message ??
+        "Failed to submit your answer. Please check your connection and try again.";
+      setSubmitError(message);
     }
   }
 
   const handleNext =async () => {
     setAnswer("");
     setFeedback("");
+    setSubmitError(null);
 
     if (currentIndex + 1 >= questions.length) {
       finishInterview();
@@ -407,9 +414,18 @@ setIsSubmitting(false)
           }
           <textarea
             placeholder="Type your answer here..."
-            onChange={(e) => setAnswer(e.target.value)}
+            onChange={(e) => {
+              setAnswer(e.target.value);
+              if (submitError) setSubmitError(null);
+            }}
             value={answer}
             className="flex-1 bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus:ring-2 focus:ring-emerald-500 transition text-gray-800" />
+
+          {submitError && (
+            <div className="mt-4 text-xs sm:text-sm text-red-600 font-medium bg-red-50 border border-red-200 px-4 py-3 rounded-2xl">
+              ⚠️ {submitError}
+            </div>
+          )}
 
 
          {!feedback ? ( <div className='flex items-center gap-4 mt-6'>
