@@ -5,6 +5,7 @@ import { ServerUrl } from '../App'
 import { FaArrowLeft } from 'react-icons/fa'
 function InterviewHistory() {
     const [interviews, setInterviews] = useState([])
+    const [loading, setLoading] = useState(true)
     const navigate = useNavigate()
 
     useEffect(() => {
@@ -16,6 +17,8 @@ function InterviewHistory() {
 
             } catch (error) {
                 console.log(error)
+            } finally {
+                setLoading(false)
             }
 
         }
@@ -46,15 +49,20 @@ function InterviewHistory() {
                 </div>
 
 
-                {interviews.length === 0 ?
+                {loading ? (
+                    <div className='flex items-center justify-center p-20'>
+                        <p className='text-gray-500 text-lg animate-pulse'>
+                            Loading History...
+                        </p>
+                    </div>
+                ) : interviews.length === 0 ? (
                     <div className='bg-white p-10 rounded-2xl shadow text-center'>
                         <p className='text-gray-500'>
                             No interviews found. Start your first interview.
                         </p>
 
                     </div>
-
-                    :
+                ) : (
 
                     <div className='grid gap-6'>
                         {interviews.map((item, index) => (
@@ -108,7 +116,7 @@ function InterviewHistory() {
                         }
 
                     </div>
-                }
+                )}
             </div>
 
         </div>
