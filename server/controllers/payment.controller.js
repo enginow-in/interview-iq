@@ -3,12 +3,24 @@ import User from "../models/user.model.js";
 import razorpay from "../services/razorpay.service.js";
 import crypto from "crypto"
 
+// Server-side source of truth for pricing. The client may only choose a
+// planId — the amount and credits are looked up here so they can never be
+// tampered with from the browser (e.g. paying ₹1 for 650 credits).
+const PLANS = {
+  basic: { amount: 100, credits: 150 },
+  pro: { amount: 500, credits: 650 },
+};
+
 export const createOrder = async (req,res) => {
     try {
-        const {planId, amount, credits} = req.body;
-          if (!amount || !credits) {
-      return res.status(400).json({ message: "Invalid plan data" });
-    }
+        const { planId } = req.body;
+
+        const plan = PLANS[planId];
+        if (!plan) {
+            return res.status(400).json({ message: "Invalid plan selected" });
+        }
+
+        const { amount, credits } = plan;
 
      const options = {
       amount: amount * 100, // convert to paise
@@ -29,7 +41,7 @@ export const createOrder = async (req,res) => {
 
     return res.json(order);
 
-    
+
     } catch (error) {
          return res.status(500).json({message:`failed to create Razorpay order ${error}`})
     }
