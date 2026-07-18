@@ -13,6 +13,13 @@ const userSchema = new mongoose.Schema({
     credits:{
         type:Number,
         default:100
+    },
+
+    // Idempotency: store generation keys already charged for interview question generation.
+    // Prevents double-charging on retries/double-click.
+    chargedGenerationKeys:{
+      type:[String],
+      default:[]
     }
 
 }, {timestamps:true})

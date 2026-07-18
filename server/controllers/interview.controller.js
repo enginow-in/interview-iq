@@ -84,11 +84,16 @@ Return strictly JSON:
 
 export const generateQuestion = async (req, res) => {
   try {
-    let { role, experience, mode, resumeText, projects, skills } = req.body
+    let { role, experience, mode, resumeText, projects, skills, generationKey } = req.body
 
     role = role?.trim();
     experience = experience?.trim();
     mode = mode?.trim();
+    generationKey = generationKey?.toString?.() || "";
+
+    if (!generationKey) {
+      return res.status(400).json({ message: "generationKey is required." });
+    }
 
     if (!role || !experience || !mode) {
       return res.status(400).json({ message: "Role, Experience and Mode are required." })
@@ -102,11 +107,14 @@ export const generateQuestion = async (req, res) => {
       });
     }
 
+    // Atomic + idempotent credits charging happens later.
+    // Keep this check only as a fast-fail for clarity; it will be enforced atomically below.
     if (user.credits < 50) {
       return res.status(400).json({
         message: "Not enough credits. Minimum 50 required."
       });
     }
+
 
     const projectText = Array.isArray(projects) && projects.length
       ? projects.join(", ")
@@ -195,8 +203,39 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       });
     }
 
-    user.credits -= 50;
-    await user.save();
+    // Idempotent credit charging:
+    // - record generationKey so we only charge once for this request
+    // - only decrement credits if sufficient credits remain
+    // - both happen atomically in one update
+    const updatedUser = await User.findOneAndUpdate(
+      {
+        _id: user._id,
+        credits: { $gte: 50 },
+        chargedGenerationKeys: { $ne: generationKey },
+      },
+      {
+        $inc: { credits: -50 },
+        $push: { chargedGenerationKeys: generationKey },
+      },
+      { new: true }
+    );
+
+    if (!updatedUser) {
+      const alreadyCharged = await User.exists({
+        _id: user._id,
+        chargedGenerationKeys: generationKey,
+      });
+
+      if (alreadyCharged) {
+        return res.status(409).json({
+          message: "This interview generation was already charged.",
+        });
+      }
+
+      return res.status(400).json({
+        message: "Not enough credits. Minimum 50 required.",
+      });
+    }
 
     const interview = await Interview.create({
       userId: user._id,
@@ -213,8 +252,8 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
 
     res.json({
       interviewId: interview._id,
-      creditsLeft: user.credits,
-      userName: user.name,
+      creditsLeft: updatedUser.credits,
+      userName: updatedUser.name,
       questions: interview.questions
     });
   } catch (error) {
