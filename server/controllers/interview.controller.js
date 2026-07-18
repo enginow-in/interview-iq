@@ -230,13 +230,17 @@ export const submitAnswer = async (req, res) => {
     const interview = await Interview.findById(interviewId)
     const question = interview.questions[questionIndex]
 
+    // Persist per-question timing + evaluation status
+    question.timeTaken = typeof timeTaken === "number" ? timeTaken : Number(timeTaken) || 0
+
     // If no answer
     if (!answer) {
-      question.score = 0;
-      question.feedback = "You did not submit an answer.";
-      question.answer = "";
+      question.evaluationStatus = "not_submitted"
+      question.score = 0
+      question.feedback = "You did not submit an answer."
+      question.answer = ""
 
-      await interview.save();
+      await interview.save()
 
       return res.json({
         feedback: question.feedback
@@ -244,17 +248,19 @@ export const submitAnswer = async (req, res) => {
     }
 
     // If time exceeded
-    if (timeTaken > question.timeLimit) {
-      question.score = 0;
-      question.feedback = "Time limit exceeded. Answer not evaluated.";
-      question.answer = answer;
+    if (question.timeTaken > question.timeLimit) {
+      question.evaluationStatus = "time_exceeded"
+      question.score = 0
+      question.feedback = "Time limit exceeded. Answer not evaluated."
+      question.answer = answer
 
-      await interview.save();
+      await interview.save()
 
       return res.json({
         feedback: question.feedback
       });
     }
+
 
 
     const messages = [
@@ -317,13 +323,14 @@ Answer: ${answer}
 
     const parsed = JSON.parse(aiResponse);
 
-    question.answer = answer;
-    question.confidence = parsed.confidence;
-    question.communication = parsed.communication;
-    question.correctness = parsed.correctness;
-    question.score = parsed.finalScore;
-    question.feedback = parsed.feedback;
-    await interview.save();
+    question.evaluationStatus = "evaluated"
+    question.answer = answer
+    question.confidence = parsed.confidence
+    question.communication = parsed.communication
+    question.correctness = parsed.correctness
+    question.score = parsed.finalScore
+    question.feedback = parsed.feedback
+    await interview.save()
 
 
     return res.status(200).json({feedback :parsed.feedback})
@@ -384,6 +391,9 @@ export const finishInterview = async (req,res) => {
       correctness: Number(avgCorrectness.toFixed(1)),
       questionWiseScore: interview.questions.map((q) => ({
         question: q.question,
+        timeTaken: q.timeTaken || 0,
+        timeLimit: q.timeLimit,
+        evaluationStatus: q.evaluationStatus || "not_submitted",
         score: q.score || 0,
         feedback: q.feedback || "",
         confidence: q.confidence || 0,
@@ -447,7 +457,18 @@ export const getInterviewReport = async (req,res) => {
       confidence: Number(avgConfidence.toFixed(1)),
       communication: Number(avgCommunication.toFixed(1)),
       correctness: Number(avgCorrectness.toFixed(1)),
-      questionWiseScore: interview.questions
+      questionWiseScore: interview.questions.map((q) => ({
+        question: q.question,
+        timeTaken: q.timeTaken || 0,
+        timeLimit: q.timeLimit,
+        evaluationStatus: q.evaluationStatus || "not_submitted",
+        answer: q.answer || "",
+        score: q.score || 0,
+        feedback: q.feedback || "",
+        confidence: q.confidence || 0,
+        communication: q.communication || 0,
+        correctness: q.correctness || 0,
+      }))
     });
 
   } catch (error) {
