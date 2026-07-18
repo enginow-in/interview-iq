@@ -4,12 +4,22 @@ const questionsSchema = new mongoose.Schema({
      question: String,
   difficulty: String,
   timeLimit: Number,
+
+  // Per-question persisted evaluation details
+  timeTaken: { type: Number, default: 0 },
+  evaluationStatus: {
+    type: String,
+    enum: ["not_submitted", "time_exceeded", "evaluated"],
+    default: "not_submitted",
+  },
+
   answer: String,
   feedback: String,
   score: { type: Number, default: 0 },
   confidence: { type: Number, default: 0 },
 communication: { type: Number, default: 0 },
 correctness: { type: Number, default: 0 },
+
 })
 
 
