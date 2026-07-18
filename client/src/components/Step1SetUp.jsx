@@ -12,6 +12,7 @@ import axios from "axios"
 import { ServerUrl } from '../App';
 import { useDispatch, useSelector } from 'react-redux';
 import { setUserData } from '../redux/userSlice';
+
 function Step1SetUp({ onStart }) {
     const {userData}= useSelector((state)=>state.user)
     const dispatch = useDispatch()
@@ -54,10 +55,15 @@ function Step1SetUp({ onStart }) {
         }
     }
 
-    const handleStart = async () => {
+const handleStart = async () => {
         setLoading(true)
         try {
-           const result = await axios.post(ServerUrl + "/api/interview/generate-questions" , {role, experience, mode , resumeText, projects, skills } , {withCredentials:true}) 
+           const generationKey = crypto.randomUUID();
+           const result = await axios.post(
+             ServerUrl + "/api/interview/generate-questions",
+             { role, experience, mode , resumeText, projects, skills, generationKey },
+             { withCredentials: true }
+           )
            console.log(result.data)
            if(userData){
             dispatch(setUserData({...userData , credits:result.data.creditsLeft}))
