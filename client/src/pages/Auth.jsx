@@ -7,10 +7,20 @@ import { signInWithPopup } from 'firebase/auth';
 import { auth, provider } from '../utils/firebase';
 import axios from 'axios';
 import { ServerUrl } from '../App';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { setUserData } from '../redux/userSlice';
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 function Auth({isModel = false}) {
     const dispatch = useDispatch()
+    const navigate = useNavigate()
+    const { userData } = useSelector((state) => state.user)
+
+    useEffect(() => {
+        if (!isModel && userData?._id) {
+            navigate("/", { replace: true });
+        }
+    }, [userData, isModel, navigate]);
 
     const handleGoogleAuth = async () => {
         try {
