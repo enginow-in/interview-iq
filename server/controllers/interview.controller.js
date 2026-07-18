@@ -3,12 +3,24 @@ import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
+import { sendError } from "../utils/errorResponse.js";
+import {
+  validateNonEmptyString,
+  validateOptionalString,
+  validateRequiredNumber,
+  validateNonNegativeNumber,
+  validateInterviewQuestionIndex,
+  validateArrayOfStrings,
+} from "../utils/validateRequest.js";
+
+
 
 export const analyzeResume = async (req, res) => {
   try {
     if (!req.file) {
-      return res.status(400).json({ message: "Resume required" });
+      return sendError(res, 400, "VALIDATION_ERROR", "Resume required");
     }
+
     const filepath = req.file.path
 
     const fileBuffer = await fs.promises.readFile(filepath)
@@ -57,10 +69,14 @@ Return strictly JSON:
 
     const aiResponse = await askAi(messages)
 
-    const parsed = JSON.parse(aiResponse);
+    let parsed;
+    try {
+      parsed = JSON.parse(aiResponse);
+    } catch (e) {
+      return sendError(res, 500, "AI_PARSE_ERROR", "Failed to parse AI response JSON.");
+    }
 
     fs.unlinkSync(filepath)
-
 
     res.json({
       role: parsed.role,
@@ -77,22 +93,46 @@ Return strictly JSON:
       fs.unlinkSync(req.file.path);
     }
 
-    return res.status(500).json({ message: error.message });
+    return sendError(res, 500, "INTERNAL_ERROR", error?.message || "Failed to analyze resume.");
   }
 };
 
 
+
 export const generateQuestion = async (req, res) => {
   try {
-    let { role, experience, mode, resumeText, projects, skills } = req.body
+    const { role, experience, mode, resumeText, projects, skills } = req.body || {};
 
-    role = role?.trim();
-    experience = experience?.trim();
-    mode = mode?.trim();
+    const roleErr = validateNonEmptyString(role, "role", { minLen: 1, maxLen: 2000 });
+    const expErr = validateNonEmptyString(experience, "experience", { minLen: 1, maxLen: 5000 });
+    const modeErr = validateNonEmptyString(mode, "mode", { minLen: 1, maxLen: 200 });
 
-    if (!role || !experience || !mode) {
-      return res.status(400).json({ message: "Role, Experience and Mode are required." })
+    const bodyErrors = [roleErr, expErr, modeErr].filter(Boolean);
+    if (bodyErrors.length) {
+      return sendError(res, 400, "VALIDATION_ERROR", "Invalid request body.", { fields: bodyErrors });
     }
+
+    const normalizedRole = role.trim();
+    const normalizedExperience = experience.trim();
+    const normalizedMode = mode.trim();
+
+    const projectsErr = validateArrayOfStrings(projects, "projects", { minLen: 1, maxLen: 500 });
+    const skillsErr = validateArrayOfStrings(skills, "skills", { minLen: 1, maxLen: 500 });
+
+    const optionalErrors = [projectsErr, skillsErr].filter(Boolean);
+    if (optionalErrors.length) {
+      return sendError(res, 400, "VALIDATION_ERROR", "Invalid request body.", { fields: optionalErrors });
+    }
+
+    const safeProjects = Array.isArray(projects) ? projects : [];
+    const safeSkills = Array.isArray(skills) ? skills : [];
+
+    const safeResume = typeof resumeText === "string" && resumeText.trim().length ? resumeText.trim() : "None";
+
+    const roleToUse = normalizedRole;
+    const experienceToUse = normalizedExperience;
+    const modeToUse = normalizedMode;
+
 
     const user = await User.findById(req.userId)
 
@@ -116,22 +156,19 @@ export const generateQuestion = async (req, res) => {
       ? skills.join(", ")
       : "None";
 
-    const safeResume = resumeText?.trim() || "None";
-
     const userPrompt = `
-    Role:${role}
-    Experience:${experience}
-    InterviewMode:${mode}
+    Role:${roleToUse}
+    Experience:${experienceToUse}
+    InterviewMode:${modeToUse}
     Projects:${projectText}
     Skills:${skillsText},
     Resume:${safeResume}
     `;
 
     if (!userPrompt.trim()) {
-      return res.status(400).json({
-        message: "Prompt content is empty."
-      });
+      return sendError(res, 400, "VALIDATION_ERROR", "Prompt content is empty.");
     }
+
 
     const messages = [
 
@@ -175,12 +212,9 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
     const aiResponse = await askAi(messages)
 
     if (!aiResponse || !aiResponse.trim()) {
-           
-      return res.status(500).json({
-        message: "AI returned empty response."
-      });
-
+      return sendError(res, 500, "INTERNAL_ERROR", "AI returned empty response.");
     }
+
 
     const questionsArray = aiResponse
       .split("\n")
@@ -189,16 +223,21 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       .slice(0, 5);
 
     if (questionsArray.length === 0) {
-      
-      return res.status(500).json({
-        message: "AI failed to generate questions."
-      });
+      return sendError(res, 500, "INTERNAL_ERROR", "AI failed to generate questions.");
     }
 
+    if (!Array.isArray(questionsArray) || questionsArray.length !== 5) {
+      return sendError(res, 500, "INTERNAL_ERROR", "AI returned invalid questions payload.");
+    }
+
+
     user.credits -= 50;
+
+
     await user.save();
 
     const interview = await Interview.create({
+
       userId: user._id,
       role,
       experience,
@@ -218,17 +257,53 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       questions: interview.questions
     });
   } catch (error) {
-    return res.status(500).json({message:`failed to create interview ${error}`})
+      return sendError(res, 500, "INTERNAL_ERROR", `failed to create interview ${error}`);
   }
 }
 
 
+
 export const submitAnswer = async (req, res) => {
   try {
-    const { interviewId, questionIndex, answer, timeTaken } = req.body
+    const { interviewId, questionIndex, answer, timeTaken } = req.body || {};
 
-    const interview = await Interview.findById(interviewId)
-    const question = interview.questions[questionIndex]
+    if (typeof interviewId !== "string" || !interviewId.trim()) {
+      return sendError(res, 400, "VALIDATION_ERROR", "interviewId is required.");
+    }
+
+    if (answer === undefined) {
+      return sendError(res, 400, "VALIDATION_ERROR", "answer is required.");
+    }
+
+    const interviewExists = await Interview.findById(interviewId.trim());
+
+    if (!interviewExists) {
+      return sendError(res, 404, "NOT_FOUND", "Interview not found.");
+    }
+
+    const qIndexErr = validateInterviewQuestionIndex(questionIndex, interviewExists.questions.length);
+    if (qIndexErr) {
+      return sendError(res, 400, "VALIDATION_ERROR", qIndexErr.message, { fields: [qIndexErr] });
+    }
+
+    if (timeTaken === undefined || timeTaken === null) {
+      return sendError(res, 400, "VALIDATION_ERROR", "timeTaken is required.");
+    }
+
+    const ttErr = validateNonNegativeNumber(timeTaken, "timeTaken", { integer: false });
+    if (ttErr) {
+      return sendError(res, 400, "VALIDATION_ERROR", ttErr.message, { fields: [ttErr] });
+    }
+
+
+    const answerErr = validateOptionalString(answer, "answer", { minLen: 1, maxLen: 20000 });
+    if (answerErr && answer !== undefined && answer !== null) {
+      return sendError(res, 400, "VALIDATION_ERROR", answerErr.message, { fields: [answerErr] });
+    }
+
+    const interview = interviewExists;
+    const question = interview.questions[questionIndex];
+
 
     // If no answer
     if (!answer) {
@@ -314,10 +389,31 @@ Answer: ${answer}
 
     const aiResponse = await askAi(messages)
 
+    if (!aiResponse || !aiResponse.trim()) {
+      return sendError(res, 500, "INTERNAL_ERROR", "AI returned empty response.");
+    }
 
-    const parsed = JSON.parse(aiResponse);
+    let parsed;
+
+    try {
+      parsed = JSON.parse(aiResponse);
+    } catch (e) {
+      return sendError(res, 500, "AI_PARSE_ERROR", "Failed to parse AI response JSON.");
+    }
+
+    if (
+      typeof parsed?.confidence !== "number" ||
+      typeof parsed?.communication !== "number" ||
+      typeof parsed?.correctness !== "number" ||
+      typeof parsed?.finalScore !== "number" ||
+      typeof parsed?.feedback !== "string"
+    ) {
+      return sendError(res, 500, "INTERNAL_ERROR", "AI returned invalid scoring payload.");
+    }
+
 
     question.answer = answer;
+
     question.confidence = parsed.confidence;
     question.communication = parsed.communication;
     question.correctness = parsed.correctness;
@@ -336,11 +432,18 @@ Answer: ${answer}
 
 export const finishInterview = async (req,res) => {
   try {
-    const {interviewId} = req.body
-    const interview = await Interview.findById(interviewId)
-    if(!interview){
-      return res.status(400).json({message:"failed to find Interview"})
+    const { interviewId } = req.body || {};
+
+    if (typeof interviewId !== "string" || !interviewId.trim()) {
+      return sendError(res, 400, "VALIDATION_ERROR", "interviewId is required.");
     }
+
+    const interview = await Interview.findById(interviewId.trim());
+
+    if (!interview) {
+      return sendError(res, 404, "NOT_FOUND", "Interview not found.");
+    }
+
 
     const totalQuestions = interview.questions.length;
 
@@ -375,13 +478,15 @@ export const finishInterview = async (req,res) => {
     interview.finalScore = finalScore;
     interview.status = "completed";
 
+
     await interview.save();
 
     return res.status(200).json({
-       finalScore: Number(finalScore.toFixed(1)),
+      finalScore: Number(finalScore.toFixed(1)),
       confidence: Number(avgConfidence.toFixed(1)),
       communication: Number(avgCommunication.toFixed(1)),
       correctness: Number(avgCorrectness.toFixed(1)),
+
       questionWiseScore: interview.questions.map((q) => ({
         question: q.question,
         score: q.score || 0,
