@@ -3,6 +3,13 @@ import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
+import {
+  safeJsonParseFromText,
+  validateAnswerJson,
+  validateResumeJson,
+} from "../utils/openrouterJson.js";
+
+
 
 export const analyzeResume = async (req, res) => {
   try {
@@ -55,20 +62,32 @@ Return strictly JSON:
     ];
 
 
-    const aiResponse = await askAi(messages)
+    const aiResponse = await askAi(messages);
 
-    const parsed = JSON.parse(aiResponse);
+    const parsed = safeJsonParseFromText(aiResponse);
+    if (!parsed) {
+      fs.unlinkSync(filepath);
+      return res.status(500).json({ message: "AI returned invalid JSON." });
+    }
 
-    fs.unlinkSync(filepath)
+    const validation = validateResumeJson(parsed);
+    if (!validation.ok) {
+      fs.unlinkSync(filepath);
+      return res
+        .status(500)
+        .json({ message: `AI JSON validation failed: ${validation.error}` });
+    }
 
+    fs.unlinkSync(filepath);
 
     res.json({
-      role: parsed.role,
-      experience: parsed.experience,
-      projects: parsed.projects,
-      skills: parsed.skills,
-      resumeText
+      role: validation.value.role,
+      experience: validation.value.experience,
+      projects: validation.value.projects,
+      skills: validation.value.skills,
+      resumeText,
     });
+
 
   } catch (error) {
     console.error(error);
@@ -312,22 +331,37 @@ Answer: ${answer}
     ];
 
 
-    const aiResponse = await askAi(messages)
+    const aiResponse = await askAi(messages);
 
+    const parsed = safeJsonParseFromText(aiResponse);
+    if (!parsed) {
+      question.answer = answer;
+      question.score = 0;
+      question.feedback = "Unable to evaluate answer due to invalid AI JSON.";
+      await interview.save();
+      return res.status(500).json({ feedback: question.feedback });
+    }
 
-    const parsed = JSON.parse(aiResponse);
+    const validation = validateAnswerJson(parsed);
+    if (!validation.ok) {
+      question.answer = answer;
+      question.score = 0;
+      question.feedback = "Unable to evaluate answer due to AI JSON validation failure.";
+      await interview.save();
+      return res.status(500).json({ feedback: question.feedback });
+    }
 
     question.answer = answer;
-    question.confidence = parsed.confidence;
-    question.communication = parsed.communication;
-    question.correctness = parsed.correctness;
-    question.score = parsed.finalScore;
-    question.feedback = parsed.feedback;
+    question.confidence = validation.value.confidence;
+    question.communication = validation.value.communication;
+    question.correctness = validation.value.correctness;
+    question.score = validation.value.finalScore;
+    question.feedback = validation.value.feedback;
     await interview.save();
 
-
-    return res.status(200).json({feedback :parsed.feedback})
+    return res.status(200).json({ feedback: validation.value.feedback });
   } catch (error) {
+
     return res.status(500).json({message:`failed to submit answer ${error}`})
 
   }
