@@ -268,6 +268,12 @@ setIsSubmitting(false)
     }
   }
 
+  useEffect(() => {
+    if (timeLeft === 0 && !isIntroPhase && !isSubmitting && !feedback) {
+      submitAnswer();
+    }
+  }, [timeLeft, isIntroPhase, isSubmitting, feedback]);
+
   const handleNext =async () => {
     setAnswer("");
     setFeedback("");
