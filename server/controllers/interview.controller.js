@@ -5,14 +5,15 @@ import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
 
 export const analyzeResume = async (req, res) => {
+  let filepath = null;
   try {
     if (!req.file) {
       return res.status(400).json({ message: "Resume required" });
     }
-    const filepath = req.file.path
+    filepath = req.file.path;
 
-    const fileBuffer = await fs.promises.readFile(filepath)
-    const uint8Array = new Uint8Array(fileBuffer)
+    const fileBuffer = await fs.promises.readFile(filepath);
+    const uint8Array = new Uint8Array(fileBuffer);
 
     const pdf = await pdfjsLib.getDocument({ data: uint8Array }).promise;
 
@@ -26,7 +27,6 @@ export const analyzeResume = async (req, res) => {
       const pageText = content.items.map(item => item.str).join(" ");
       resumeText += pageText + "\n";
     }
-
 
     resumeText = resumeText
       .replace(/\s+/g, " ")
@@ -54,15 +54,11 @@ Return strictly JSON:
       }
     ];
 
-
-    const aiResponse = await askAi(messages)
+    const aiResponse = await askAi(messages);
 
     const parsed = JSON.parse(aiResponse);
 
-    fs.unlinkSync(filepath)
-
-
-    res.json({
+    return res.json({
       role: parsed.role,
       experience: parsed.experience,
       projects: parsed.projects,
@@ -72,12 +68,15 @@ Return strictly JSON:
 
   } catch (error) {
     console.error(error);
-
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
-
     return res.status(500).json({ message: error.message });
+  } finally {
+    if (filepath && fs.existsSync(filepath)) {
+      try {
+        fs.unlinkSync(filepath);
+      } catch (unlinkErr) {
+        console.error(`Failed to cleanup temp file ${filepath}:`, unlinkErr);
+      }
+    }
   }
 };
 
@@ -454,6 +453,251 @@ export const getInterviewReport = async (req,res) => {
     return res.status(500).json({message:`failed to find currentUser Interview report ${error}`})
   }
 }
+
+export const getCumulativeAnalytics = async (req, res) => {
+  try {
+    const interviews = await Interview.find({
+      userId: req.userId,
+      status: "completed"
+    })
+    .sort({ createdAt: 1 });
+
+    if (interviews.length === 0) {
+      return res.json({
+        hasData: false,
+        message: "No completed interviews found yet."
+      });
+    }
+
+    let totalScoreSum = 0;
+    let totalConfidenceSum = 0;
+    let totalCommunicationSum = 0;
+    let totalCorrectnessSum = 0;
+    let totalQuestionsCount = 0;
+
+    const trend = interviews.map((interview, index) => {
+      let intConfidence = 0;
+      let intCommunication = 0;
+      let intCorrectness = 0;
+      const qCount = interview.questions.length;
+
+      interview.questions.forEach((q) => {
+        intConfidence += q.confidence || 0;
+        intCommunication += q.communication || 0;
+        intCorrectness += q.correctness || 0;
+      });
+
+      const avgConf = qCount ? intConfidence / qCount : 0;
+      const avgComm = qCount ? intCommunication / qCount : 0;
+      const avgCorr = qCount ? intCorrectness / qCount : 0;
+
+      totalScoreSum += interview.finalScore || 0;
+      totalConfidenceSum += intConfidence;
+      totalCommunicationSum += intCommunication;
+      totalCorrectnessSum += intCorrectness;
+      totalQuestionsCount += qCount;
+
+      const dateStr = new Date(interview.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      const timeStr = new Date(interview.createdAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+      return {
+        date: `${dateStr} (${timeStr})`,
+        role: interview.role,
+        score: Number((interview.finalScore || 0).toFixed(1)),
+        confidence: Number(avgConf.toFixed(1)),
+        communication: Number(avgComm.toFixed(1)),
+        correctness: Number(avgCorr.toFixed(1))
+      };
+    });
+
+    const totalInterviews = interviews.length;
+    const avgOverallScore = Number((totalScoreSum / totalInterviews).toFixed(1));
+    const avgConfidence = totalQuestionsCount ? Number((totalConfidenceSum / totalQuestionsCount).toFixed(1)) : 0;
+    const avgCommunication = totalQuestionsCount ? Number((totalCommunicationSum / totalQuestionsCount).toFixed(1)) : 0;
+    const avgCorrectness = totalQuestionsCount ? Number((totalCorrectnessSum / totalQuestionsCount).toFixed(1)) : 0;
+
+    const insights = [];
+    if (totalInterviews >= 2) {
+      const first = trend[0];
+      const last = trend[trend.length - 1];
+
+      const scoreDiff = last.score - first.score;
+      const confDiff = last.confidence - first.confidence;
+      const commDiff = last.communication - first.communication;
+      const corrDiff = last.correctness - first.correctness;
+
+      if (scoreDiff > 0 && first.score > 0) {
+        const pct = Math.round((scoreDiff / first.score) * 100);
+        insights.push(`Your overall interview score has improved by ${pct}% since your baseline try.`);
+      } else if (scoreDiff < 0 && first.score > 0) {
+        const pct = Math.round((Math.abs(scoreDiff) / first.score) * 100);
+        insights.push(`Your overall score dropped by ${pct}%. Try reviewing AI prep playbooks before your next session.`);
+      }
+
+      if (confDiff > 0 && first.confidence > 0) {
+        const pct = Math.round((confDiff / first.confidence) * 100);
+        insights.push(`Great progress! Your speaking confidence rating has increased by ${pct}% over time.`);
+      } else if (confDiff < 0 && first.confidence > 0) {
+        const pct = Math.round((Math.abs(confDiff) / first.confidence) * 100);
+        insights.push(`Your speaking confidence dropped by ${pct}%. Focus on steady pacing and taking deep breaths.`);
+      }
+
+      if (commDiff > 0 && first.communication > 0) {
+        const pct = Math.round((commDiff / first.communication) * 100);
+        insights.push(`Communication clarity improved by ${pct}%, reflecting clearer structure and word choice.`);
+      } else if (commDiff < 0 && first.communication > 0) {
+        const pct = Math.round((Math.abs(commDiff) / first.communication) * 100);
+        insights.push(`Communication delivery score dipped by ${pct}%. Focus on organizing key points simply.`);
+      }
+
+      if (corrDiff > 0 && first.correctness > 0) {
+        const pct = Math.round((corrDiff / first.correctness) * 100);
+        insights.push(`Technical correctness is up by ${pct}%, meaning your answers are becoming more precise.`);
+      } else if (corrDiff < 0 && first.correctness > 0) {
+        const pct = Math.round((Math.abs(corrDiff) / first.correctness) * 100);
+        insights.push(`Technical correctness dropped by ${pct}%. Spend some time reviewing key domain concepts.`);
+      }
+    } else {
+      insights.push("Complete at least 2 interviews to generate comparison trends and performance insights.");
+    }
+
+    return res.json({
+      hasData: true,
+      stats: {
+        totalInterviews,
+        avgOverallScore,
+        avgConfidence,
+        avgCommunication,
+        avgCorrectness
+      },
+      trend,
+      insights
+    });
+
+  } catch (error) {
+    return res.status(500).json({ message: `Failed to calculate analytics: ${error.message}` });
+  }
+};
+
+export const generateRemedialQuestions = async (req, res) => {
+  try {
+    const user = await User.findById(req.userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    if (user.credits < 30) {
+      return res.status(400).json({ message: "Not enough credits for Remedial Practice. Minimum 30 credits required." });
+    }
+
+    // Retrieve user's completed interviews to discover weak areas
+    const completedInterviews = await Interview.find({
+      userId: req.userId,
+      status: "completed"
+    }).sort({ createdAt: -1 }).limit(10);
+
+    if (!completedInterviews || completedInterviews.length === 0) {
+      return res.status(400).json({ message: "No completed interviews found. Complete at least 1 interview to unlock Remedial Mode." });
+    }
+
+    // Collect questions where score or correctness < 7
+    const weakItems = [];
+    let primaryRole = completedInterviews[0].role || "Software Engineer";
+    let primaryExperience = completedInterviews[0].experience || "Intermediate";
+
+    completedInterviews.forEach((interview) => {
+      interview.questions.forEach((q) => {
+        if ((q.score !== undefined && q.score < 7) || (q.correctness !== undefined && q.correctness < 7)) {
+          weakItems.push(`Question: ${q.question} | Score: ${q.score}/10 | Feedback: ${q.feedback || "Needs improvement"}`);
+        }
+      });
+    });
+
+    // Fallback: If no weak items < 7 exist, select lowest scoring items overall
+    if (weakItems.length === 0) {
+      completedInterviews.forEach((interview) => {
+        interview.questions.forEach((q) => {
+          weakItems.push(`Question: ${q.question} | Score: ${q.score || 7}/10 | Feedback: ${q.feedback || "Refine depth"}`);
+        });
+      });
+    }
+
+    const weakContext = weakItems.slice(0, 5).join("\n");
+
+    const messages = [
+      {
+        role: "system",
+        content: `
+You are an expert technical interviewer creating a targeted Remedial Practice session.
+
+Goal: Analyze the candidate's previous low-scoring questions and feedback, then generate EXACTLY 3 focused follow-up practice questions designed specifically to test and improve their weak spots.
+
+Strict Rules:
+- Generate exactly 3 interview questions.
+- Each question must contain between 15 and 25 words.
+- Each question must be a single complete sentence.
+- Do NOT number them.
+- Do NOT add explanations or extra text.
+- One question per line only.
+- Focus directly on strengthening concepts where candidate scored low in past sessions.
+`
+      },
+      {
+        role: "user",
+        content: `
+Target Role: ${primaryRole}
+Target Experience Level: ${primaryExperience}
+
+Candidate's Previous Weak Questions & Feedback:
+${weakContext}
+`
+      }
+    ];
+
+    const aiResponse = await askAi(messages);
+
+    if (!aiResponse || !aiResponse.trim()) {
+      return res.status(500).json({ message: "AI returned empty response for remedial questions." });
+    }
+
+    const questionsArray = aiResponse
+      .split("\n")
+      .map(q => q.trim())
+      .filter(q => q.length > 0)
+      .slice(0, 3);
+
+    if (questionsArray.length === 0) {
+      return res.status(500).json({ message: "Failed to generate remedial questions." });
+    }
+
+    user.credits -= 30;
+    await user.save();
+
+    const interview = await Interview.create({
+      userId: user._id,
+      role: primaryRole,
+      experience: primaryExperience,
+      mode: "Remedial",
+      resumeText: "Remedial Weak Spot Focus Session",
+      questions: questionsArray.map((q, index) => ({
+        question: q,
+        difficulty: ["medium", "medium", "hard"][index],
+        timeLimit: [90, 90, 120][index],
+      }))
+    });
+
+    return res.status(200).json({
+      interviewId: interview._id,
+      creditsLeft: user.credits,
+      userName: user.name,
+      questions: interview.questions
+    });
+
+  } catch (error) {
+    return res.status(500).json({ message: `Failed to generate remedial session: ${error.message}` });
+  }
+};
+
 
 
 
