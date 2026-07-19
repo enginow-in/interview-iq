@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { BsRobot } from "react-icons/bs";
 import { IoSparkles } from "react-icons/io5";
 import { motion } from "motion/react"
@@ -7,13 +7,22 @@ import { signInWithPopup } from 'firebase/auth';
 import { auth, provider } from '../utils/firebase';
 import axios from 'axios';
 import { ServerUrl } from '../App';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { setUserData } from '../redux/userSlice';
+import { useNavigate } from 'react-router-dom';
 
 function Auth({ isModel = false }) {
     const dispatch = useDispatch()
+    const navigate = useNavigate()
+    const { userData } = useSelector((state) => state.user)
     const [isLoading, setIsLoading] = useState(false)
     const [errorMessage, setErrorMessage] = useState("")
+
+    useEffect(() => {
+        if (userData && !isModel) {
+            navigate("/");
+        }
+    }, [userData, isModel, navigate])
 
     const handleGoogleAuth = async () => {
         // Prevent accidental double-submits
