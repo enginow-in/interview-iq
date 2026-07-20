@@ -81,6 +81,22 @@ function Step2Interview({ interviewData, onFinish }) {
 
   const videoSource = voiceGender === "male" ? maleVideo : femaleVideo;
 
+  const startMic = () => {
+    if (recognitionRef.current && !isAIPlaying) {
+      try {
+        recognitionRef.current.start();
+      } catch {
+        // ignore speech recognition start errors
+      }
+    }
+  };
+
+  const stopMic = () => {
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+    }
+  };
+
 
   /* ---------------- SPEAK FUNCTION ---------------- */
   const speakText = (text) => {
@@ -196,10 +212,11 @@ function Step2Interview({ interviewData, onFinish }) {
   }, [isIntroPhase, currentIndex])
 
   useEffect(() => {
-  if (!isIntroPhase && currentQuestion) {
-    setTimeLeft(currentQuestion.timeLimit || 60);
-  }
-}, [currentIndex]);
+    if (!isIntroPhase && currentQuestion) {
+      const targetTime = currentQuestion.timeLimit || 60;
+      queueMicrotask(() => setTimeLeft(targetTime));
+    }
+  }, [currentIndex, isIntroPhase, currentQuestion]);
 
 
   useEffect(() => {
@@ -221,20 +238,6 @@ function Step2Interview({ interviewData, onFinish }) {
 
   }, []);
 
-
-  const startMic = () => {
-    if (recognitionRef.current && !isAIPlaying) {
-      try {
-        recognitionRef.current.start();
-      } catch { }
-    }
-  };
-
-  const stopMic = () => {
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-    }
-  };
   const toggleMic = () => {
     if (isMicOn) {
       stopMic();
@@ -301,12 +304,14 @@ setIsSubmitting(false)
   }
 
 
-   useEffect(() => {
+  useEffect(() => {
     if (isIntroPhase) return;
     if (!currentQuestion) return;
 
     if (timeLeft === 0 && !isSubmitting && !feedback) {
-      submitAnswer()
+      queueMicrotask(() => {
+        submitAnswer();
+      });
     }
   }, [timeLeft]);
 
