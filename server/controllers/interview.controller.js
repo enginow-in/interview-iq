@@ -55,9 +55,10 @@ Return strictly JSON:
     ];
 
 
-    const aiResponse = await askAi(messages)
+    const aiResponse = await askAi(messages);
 
-    const parsed = JSON.parse(aiResponse);
+    const cleanedResponse = aiResponse.replace(/```json/gi, "").replace(/```/g, "").trim();
+    const parsed = JSON.parse(cleanedResponse);
 
     fs.unlinkSync(filepath)
 
@@ -312,10 +313,10 @@ Answer: ${answer}
     ];
 
 
-    const aiResponse = await askAi(messages)
+    const aiResponse = await askAi(messages);
 
-
-    const parsed = JSON.parse(aiResponse);
+    const cleanedResponse = aiResponse.replace(/```json/gi, "").replace(/```/g, "").trim();
+    const parsed = JSON.parse(cleanedResponse);
 
     question.answer = answer;
     question.confidence = parsed.confidence;
