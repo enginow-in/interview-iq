@@ -53,8 +53,9 @@ export const verifyPayment = async (req,res) => {
       return res.status(400).json({ message: "Invalid payment signature" });
     }
 
-     const payment = await Payment.findOne({
+    const payment = await Payment.findOne({
       razorpayOrderId: razorpay_order_id,
+      userId: req.userId,
     });
 
     if (!payment) {
@@ -66,9 +67,15 @@ export const verifyPayment = async (req,res) => {
     }
 
     // Update payment record
-    payment.status = "paid";
-    payment.razorpayPaymentId = razorpay_payment_id;
-    await payment.save();
+    const claimedPayment = await Payment.findOneAndUpdate(
+      { _id: payment._id, status: "created", userId: req.userId },
+      { $set: { status: "paid", razorpayPaymentId: razorpay_payment_id } },
+      { new: true }
+    );
+
+    if (!claimedPayment) {
+      return res.json({ message: "Already processed" });
+    }
 
     // Add credits to user
     const updatedUser = await User.findByIdAndUpdate(payment.userId, {
