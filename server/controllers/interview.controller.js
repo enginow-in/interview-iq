@@ -336,7 +336,7 @@ Answer: ${answer}
 
 export const finishInterview = async (req,res) => {
   try {
-    const {interviewId} = req.body
+    const {interviewId, webcamMetrics} = req.body
     const interview = await Interview.findById(interviewId)
     if(!interview){
       return res.status(400).json({message:"failed to find Interview"})
@@ -374,6 +374,15 @@ export const finishInterview = async (req,res) => {
 
     interview.finalScore = finalScore;
     interview.status = "completed";
+    if (webcamMetrics) {
+      interview.webcamMetrics = {
+        eyeContactScore: Number(webcamMetrics.eyeContactScore) || 0,
+        facialExpressionConsistency: Number(webcamMetrics.facialExpressionConsistency) || 0,
+        engagementScore: Number(webcamMetrics.engagementScore) || 0,
+        headPostureStability: Number(webcamMetrics.headPostureStability) || 0,
+        trend: Array.isArray(webcamMetrics.trend) ? webcamMetrics.trend.slice(-60) : [],
+      };
+    }
 
     await interview.save();
 
@@ -390,6 +399,7 @@ export const finishInterview = async (req,res) => {
         communication: q.communication || 0,
         correctness: q.correctness || 0,
       })),
+      webcamMetrics: interview.webcamMetrics,
     })
   } catch (error) {
     return res.status(500).json({message:`failed to finish Interview ${error}`})
