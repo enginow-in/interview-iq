@@ -15,7 +15,9 @@ export const askAi = async (messages) => {
             headers: {
             Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
             'Content-Type': 'application/json',
-        },});
+        },
+        timeout: 30000,
+        });
 
         const content = response?.data?.choices?.[0]?.message?.content;
 
