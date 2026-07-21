@@ -3,6 +3,7 @@ import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
+import { parseAiJson, requireObject } from "../utils/aiResponse.js";
 
 export const analyzeResume = async (req, res) => {
   try {
@@ -57,7 +58,7 @@ Return strictly JSON:
 
     const aiResponse = await askAi(messages)
 
-    const parsed = JSON.parse(aiResponse);
+    const parsed = requireObject(parseAiJson(aiResponse));
 
     fs.unlinkSync(filepath)
 
@@ -315,7 +316,7 @@ Answer: ${answer}
     const aiResponse = await askAi(messages)
 
 
-    const parsed = JSON.parse(aiResponse);
+    const parsed = requireObject(parseAiJson(aiResponse));
 
     question.answer = answer;
     question.confidence = parsed.confidence;
