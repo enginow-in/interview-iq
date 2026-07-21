@@ -195,25 +195,40 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       });
     }
 
-    user.credits -= 50;
-    await user.save();
+    const creditReservation = await User.findOneAndUpdate(
+      { _id: user._id, credits: { $gte: 50 } },
+      { $inc: { credits: -50 } },
+      { new: true }
+    );
 
-    const interview = await Interview.create({
-      userId: user._id,
-      role,
-      experience,
-      mode,
-      resumeText: safeResume,
-      questions: questionsArray.map((q, index) => ({
-        question: q,
-        difficulty: ["easy", "easy", "medium", "medium", "hard"][index],
-        timeLimit: [60, 60, 90, 90, 120][index],
-      }))
-    })
+    if (!creditReservation) {
+      return res.status(400).json({
+        message: "Not enough credits. Minimum 50 required."
+      });
+    }
+
+    let interview;
+    try {
+      interview = await Interview.create({
+        userId: user._id,
+        role,
+        experience,
+        mode,
+        resumeText: safeResume,
+        questions: questionsArray.map((q, index) => ({
+          question: q,
+          difficulty: ["easy", "easy", "medium", "medium", "hard"][index],
+          timeLimit: [60, 60, 90, 90, 120][index],
+        }))
+      });
+    } catch (error) {
+      await User.updateOne({ _id: user._id }, { $inc: { credits: 50 } });
+      throw error;
+    }
 
     res.json({
       interviewId: interview._id,
-      creditsLeft: user.credits,
+      creditsLeft: creditReservation.credits,
       userName: user.name,
       questions: interview.questions
     });
