@@ -1,17 +1,23 @@
+import crypto from "crypto";
+import fs from "fs";
+import path from "path";
 import multer from "multer";
 
-const storage = multer.diskStorage({
-    destination: function(req, file , cb){
-        cb(null , "public")
-    },
-    filename: function(req , file , cb){
-        const filename = Date.now() + "-" + file.originalname;
-        cb(null , filename)
-    }
-})
+const privateUploadDirectory = path.resolve(process.cwd(), "private_uploads");
+fs.mkdirSync(privateUploadDirectory, { recursive: true });
 
+const storage = multer.diskStorage({
+  destination: (_req, _file, callback) => callback(null, privateUploadDirectory),
+  filename: (_req, _file, callback) => callback(null, `${crypto.randomUUID()}.pdf`),
+});
+
+const fileFilter = (_req, file, callback) => {
+  const isPdf = file.mimetype === "application/pdf" && path.extname(file.originalname).toLowerCase() === ".pdf";
+  callback(isPdf ? null : new multer.MulterError("LIMIT_UNEXPECTED_FILE", "resume"), isPdf);
+};
 
 export const upload = multer({
-    storage,
-    limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+  storage,
+  fileFilter,
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
 });
