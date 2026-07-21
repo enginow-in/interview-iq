@@ -23,6 +23,7 @@ function Step3Report({ report }) {
     communication = 0,
     correctness = 0,
     questionWiseScore = [],
+    webcamMetrics = null,
   } = report;
 
   const questionScoreData = questionWiseScore.map((score, index) => ({
@@ -231,6 +232,25 @@ function Step3Report({ report }) {
               </p>
             </div>
           </motion.div>
+
+          {webcamMetrics && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className='bg-white rounded-2xl sm:rounded-3xl shadow-lg p-6 sm:p-8'
+            >
+              <h3 className="text-base sm:text-lg font-semibold text-gray-700 mb-5">Webcam confidence insights</h3>
+              <div className="space-y-4 text-sm">
+                {[
+                  ["Eye contact", webcamMetrics.eyeContactScore],
+                  ["Expression consistency", webcamMetrics.facialExpressionConsistency],
+                  ["Engagement", webcamMetrics.engagementScore],
+                  ["Head posture", webcamMetrics.headPostureStability],
+                ].map(([label, value]) => <div key={label}><div className="flex justify-between mb-1"><span>{label}</span><b className="text-emerald-600">{value || 0}%</b></div><div className="h-2 rounded-full bg-gray-200"><div className="h-2 rounded-full bg-emerald-500" style={{ width: `${value || 0}%` }} /></div></div>)}
+              </div>
+              <p className="mt-5 text-xs text-gray-500">Only derived scores were saved; webcam video was processed locally and not stored.</p>
+            </motion.div>
+          )}
 
           <motion.div
             initial={{ opacity: 0 }}

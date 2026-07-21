@@ -10,6 +10,7 @@ import { useEffect } from 'react'
 import axios from "axios"
 import { ServerUrl } from '../App'
 import { BsArrowRight } from 'react-icons/bs'
+import WebcamConfidenceMonitor from './WebcamConfidenceMonitor'
 
 function Step2Interview({ interviewData, onFinish }) {
   const { interviewId, questions, userName } = interviewData;
@@ -29,6 +30,7 @@ function Step2Interview({ interviewData, onFinish }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [voiceGender, setVoiceGender] = useState("female");
   const [subtitle, setSubtitle] = useState("");
+  const webcamMetricsRef = useRef(null);
 
 
   const videoRef = useRef(null);
@@ -291,7 +293,7 @@ setIsSubmitting(false)
     stopMic()
     setIsMicOn(false)
     try {
-      const result = await axios.post(ServerUrl+ "/api/interview/finish" , { interviewId} , {withCredentials:true})
+      const result = await axios.post(ServerUrl+ "/api/interview/finish" , { interviewId, webcamMetrics: webcamMetricsRef.current } , {withCredentials:true})
 
       console.log(result.data)
       onFinish(result.data)
@@ -344,6 +346,7 @@ setIsSubmitting(false)
               className="w-full h-auto object-cover"
             />
           </div>
+          <WebcamConfidenceMonitor onMetrics={(value) => { webcamMetricsRef.current = value; }} />
 
           {/* subtitle */}
           {subtitle && (

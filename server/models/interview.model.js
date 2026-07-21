@@ -37,6 +37,14 @@ const interviewSchema = new mongoose.Schema({
     },
     questions:[questionsSchema],
 
+    webcamMetrics: {
+      eyeContactScore: { type: Number, default: 0 },
+      facialExpressionConsistency: { type: Number, default: 0 },
+      engagementScore: { type: Number, default: 0 },
+      headPostureStability: { type: Number, default: 0 },
+      trend: [{ time: Number, score: Number }],
+    },
+
     finalScore: { type: Number, default: 0 },
 
     status: {
