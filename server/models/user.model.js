@@ -10,6 +10,8 @@ const userSchema = new mongoose.Schema({
         unique:true,
         required:true
     },
+    passwordHash: { type: String, select: false },
+    authProvider: { type: String, enum: ["password", "google", "github"], default: "google" },
     credits:{
         type:Number,
         default:100
