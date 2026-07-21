@@ -4,6 +4,17 @@ import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
 
+const parseAiJson = (value) => {
+  try {
+    const cleaned = value.replace(/```json|```/g, "").trim();
+    return JSON.parse(cleaned.slice(cleaned.indexOf("{"), cleaned.lastIndexOf("}") + 1));
+  } catch {
+    const error = new Error("AI returned an invalid JSON response");
+    error.statusCode = 502;
+    throw error;
+  }
+};
+
 export const analyzeResume = async (req, res) => {
   try {
     if (!req.file) {
@@ -57,7 +68,7 @@ Return strictly JSON:
 
     const aiResponse = await askAi(messages)
 
-    const parsed = JSON.parse(aiResponse);
+    const parsed = parseAiJson(aiResponse);
 
     fs.unlinkSync(filepath)
 
@@ -77,7 +88,7 @@ Return strictly JSON:
       fs.unlinkSync(req.file.path);
     }
 
-    return res.status(500).json({ message: error.message });
+    return res.status(error.statusCode || 500).json({ message: error.message });
   }
 };
 
@@ -315,7 +326,7 @@ Answer: ${answer}
     const aiResponse = await askAi(messages)
 
 
-    const parsed = JSON.parse(aiResponse);
+    const parsed = parseAiJson(aiResponse);
 
     question.answer = answer;
     question.confidence = parsed.confidence;
@@ -328,7 +339,7 @@ Answer: ${answer}
 
     return res.status(200).json({feedback :parsed.feedback})
   } catch (error) {
-    return res.status(500).json({message:`failed to submit answer ${error}`})
+    return res.status(error.statusCode || 500).json({message:`failed to submit answer ${error.message}`})
 
   }
 }
