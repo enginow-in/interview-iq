@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken"
+import User from "../models/user.model.js"
 
 
 const isAuth = async (req,res,next) => {
@@ -6,20 +7,25 @@ const isAuth = async (req,res,next) => {
         let {token} = req.cookies
 
         if(!token){
-            return res.status(400).json({message:"user does not have a token"})
+            return res.status(401).json({message:"Authentication required"})
         }
         const verifyToken = jwt.verify(token , process.env.JWT_SECRET)
         
         if(!verifyToken){
-            return res.status(400).json({message:"user does not have a valid token"})
+            return res.status(401).json({message:"Invalid authentication token"})
         }
-        req.userId = verifyToken.userId
+        const user = await User.findById(verifyToken.userId)
+        if (!user) {
+            return res.status(401).json({message:"Authenticated user no longer exists"})
+        }
+        req.userId = user._id
+        req.user = user
 
         next()
    
 
     } catch (error) {
-        return res.status(500).json({message:`isAuth error ${error}`})
+        return res.status(401).json({message:"Invalid authentication token"})
     }
     
 }
