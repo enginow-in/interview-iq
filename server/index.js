@@ -24,7 +24,13 @@ app.use("/api/interview" , interviewRouter)
 app.use("/api/payment" , paymentRouter)
 
 const PORT = process.env.PORT || 6000
-app.listen(PORT , ()=>{
-    console.log(`Server running on port ${PORT}`)
-    connectDb()
+
+const startServer = async () => {
+    await connectDb()
+    app.listen(PORT, () => console.log(`Server running on port ${PORT}`))
+}
+
+startServer().catch((error) => {
+    console.error(`Server startup failed: ${error.message}`)
+    process.exitCode = 1
 })
