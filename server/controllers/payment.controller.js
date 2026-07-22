@@ -3,15 +3,21 @@ import User from "../models/user.model.js";
 import razorpay from "../services/razorpay.service.js";
 import crypto from "crypto"
 
+const PLANS = {
+  basic: { amount: 100, credits: 150 },
+  pro: { amount: 500, credits: 650 },
+};
+
 export const createOrder = async (req,res) => {
     try {
-        const {planId, amount, credits} = req.body;
-          if (!amount || !credits) {
-      return res.status(400).json({ message: "Invalid plan data" });
+        const { planId } = req.body;
+        const plan = PLANS[planId];
+        if (!plan) {
+      return res.status(400).json({ message: "Invalid plan selected" });
     }
 
      const options = {
-      amount: amount * 100, // convert to paise
+      amount: plan.amount * 100,
       currency: "INR",
       receipt: `receipt_${Date.now()}`,
     };
@@ -21,8 +27,8 @@ export const createOrder = async (req,res) => {
      await Payment.create({
       userId: req.userId,
       planId,
-      amount,
-      credits,
+      amount: plan.amount,
+      credits: plan.credits,
       razorpayOrderId: order.id,
       status: "created",
     });
