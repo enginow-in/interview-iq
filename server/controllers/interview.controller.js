@@ -162,6 +162,12 @@ Question 4 → medium
 Question 5 → hard  
 
 Make questions based on the candidate’s role, experience,interviewMode, projects, skills, and resume details.
+
+Resume tailoring rules:
+- When resume details are available, make at least two questions reference a specific project, skill, technology, or experience from the resume.
+- Ask the candidate to explain decisions, ownership, trade-offs, or measurable outcomes from those details.
+- Never invent a project, employer, technology, or achievement that is not present in the supplied resume.
+- If no resume is supplied, generate questions from the role, experience, and interview mode only.
 `
       }
       ,
