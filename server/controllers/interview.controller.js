@@ -83,39 +83,36 @@ Return strictly JSON:
 
 
 export const generateQuestion = async (req, res) => {
+  let creditDeducted = false;
+
   try {
-    let { role, experience, mode, resumeText, projects, skills } = req.body
+    let { role, experience, mode, resumeText, projects, skills } = req.body;
 
     role = role?.trim();
     experience = experience?.trim();
     mode = mode?.trim();
 
     if (!role || !experience || !mode) {
-      return res.status(400).json({ message: "Role, Experience and Mode are required." })
+      return res.status(400).json({ message: "Role, Experience and Mode are required." });
     }
 
-    const user = await User.findById(req.userId)
+    // Atomic Credit Reservation (Prevents Concurrent Request Race Conditions)
+    const user = await User.findOneAndUpdate(
+      { _id: req.userId, credits: { $gte: 50 } },
+      { $inc: { credits: -50 } },
+      { new: true }
+    );
 
     if (!user) {
-      return res.status(404).json({
-        message: "User not found."
-      });
-    }
-
-    if (user.credits < 50) {
       return res.status(400).json({
-        message: "Not enough credits. Minimum 50 required."
+        message: "Not enough credits. Minimum 50 credits required.",
       });
     }
 
-    const projectText = Array.isArray(projects) && projects.length
-      ? projects.join(", ")
-      : "None";
+    creditDeducted = true;
 
-    const skillsText = Array.isArray(skills) && skills.length
-      ? skills.join(", ")
-      : "None";
-
+    const projectText = Array.isArray(projects) && projects.length ? projects.join(", ") : "None";
+    const skillsText = Array.isArray(skills) && skills.length ? skills.join(", ") : "None";
     const safeResume = resumeText?.trim() || "None";
 
     const userPrompt = `
@@ -128,13 +125,12 @@ export const generateQuestion = async (req, res) => {
     `;
 
     if (!userPrompt.trim()) {
-      return res.status(400).json({
-        message: "Prompt content is empty."
-      });
+      // Refund credits if prompt invalid
+      await User.findByIdAndUpdate(req.userId, { $inc: { credits: 50 } });
+      return res.status(400).json({ message: "Prompt content is empty." });
     }
 
     const messages = [
-
       {
         role: "system",
         content: `
@@ -162,41 +158,33 @@ Question 4 → medium
 Question 5 → hard  
 
 Make questions based on the candidate’s role, experience,interviewMode, projects, skills, and resume details.
-`
-      }
-      ,
+`,
+      },
       {
         role: "user",
-        content: userPrompt
-      }
+        content: userPrompt,
+      },
     ];
 
-
-    const aiResponse = await askAi(messages)
+    const aiResponse = await askAi(messages);
 
     if (!aiResponse || !aiResponse.trim()) {
-           
-      return res.status(500).json({
-        message: "AI returned empty response."
-      });
-
+      // Refund credits if AI returns empty response
+      await User.findByIdAndUpdate(req.userId, { $inc: { credits: 50 } });
+      return res.status(500).json({ message: "AI returned empty response." });
     }
 
     const questionsArray = aiResponse
       .split("\n")
-      .map(q => q.trim())
-      .filter(q => q.length > 0)
+      .map((q) => q.trim())
+      .filter((q) => q.length > 0)
       .slice(0, 5);
 
     if (questionsArray.length === 0) {
-      
-      return res.status(500).json({
-        message: "AI failed to generate questions."
-      });
+      // Refund credits if question array generation fails
+      await User.findByIdAndUpdate(req.userId, { $inc: { credits: 50 } });
+      return res.status(500).json({ message: "AI failed to generate questions." });
     }
-
-    user.credits -= 50;
-    await user.save();
 
     const interview = await Interview.create({
       userId: user._id,
@@ -208,19 +196,25 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
         question: q,
         difficulty: ["easy", "easy", "medium", "medium", "hard"][index],
         timeLimit: [60, 60, 90, 90, 120][index],
-      }))
-    })
+      })),
+    });
 
-    res.json({
+    return res.json({
       interviewId: interview._id,
       creditsLeft: user.credits,
       userName: user.name,
-      questions: interview.questions
+      questions: interview.questions,
     });
   } catch (error) {
-    return res.status(500).json({message:`failed to create interview ${error}`})
+    // Atomic refund in case of unhandled error
+    if (creditDeducted) {
+      await User.findByIdAndUpdate(req.userId, { $inc: { credits: 50 } }).catch((err) =>
+        console.error("Credit refund error:", err)
+      );
+    }
+    return res.status(500).json({ message: `Failed to create interview: ${error.message}` });
   }
-}
+};
 
 
 export const submitAnswer = async (req, res) => {
@@ -410,14 +404,24 @@ export const getMyInterviews = async (req,res) => {
   }
 }
 
-export const getInterviewReport = async (req,res) => {
+export const getInterviewReport = async (req, res) => {
   try {
-    const interview = await Interview.findById(req.params.id)
+    const { id } = req.params;
 
-    if (!interview) {
-      return res.status(404).json({ message: "Interview not found" });
+    if (!id || id.length !== 24) {
+      return res.status(400).json({ message: "Invalid interview ID format." });
     }
 
+    const interview = await Interview.findById(id);
+
+    if (!interview) {
+      return res.status(404).json({ message: "Interview report not found." });
+    }
+
+    // Ownership Verification (Prevents IDOR Vulnerability)
+    if (interview.userId.toString() !== req.userId) {
+      return res.status(403).json({ message: "Unauthorized: You do not have permission to view this report." });
+    }
 
     const totalQuestions = interview.questions.length;
 
@@ -430,30 +434,117 @@ export const getInterviewReport = async (req,res) => {
       totalCommunication += q.communication || 0;
       totalCorrectness += q.correctness || 0;
     });
-    const avgConfidence = totalQuestions
-      ? totalConfidence / totalQuestions
-      : 0;
 
-    const avgCommunication = totalQuestions
-      ? totalCommunication / totalQuestions
-      : 0;
+    const avgConfidence = totalQuestions ? totalConfidence / totalQuestions : 0;
+    const avgCommunication = totalQuestions ? totalCommunication / totalQuestions : 0;
+    const avgCorrectness = totalQuestions ? totalCorrectness / totalQuestions : 0;
 
-    const avgCorrectness = totalQuestions
-      ? totalCorrectness / totalQuestions
-      : 0;
-
-       return res.json({
-      finalScore: interview.finalScore,
+    return res.status(200).json({
+      finalScore: interview.finalScore || 0,
       confidence: Number(avgConfidence.toFixed(1)),
       communication: Number(avgCommunication.toFixed(1)),
       correctness: Number(avgCorrectness.toFixed(1)),
-      questionWiseScore: interview.questions
+      questionWiseScore: interview.questions,
+    });
+  } catch (error) {
+    console.error("Error fetching interview report:", error);
+    return res.status(500).json({ message: `Failed to fetch interview report: ${error.message}` });
+  }
+};
+
+export const generateFollowUp = async (req, res) => {
+  try {
+    const { interviewId, questionIndex } = req.body;
+
+    if (!interviewId || questionIndex === undefined) {
+      return res.status(400).json({ message: "interviewId and questionIndex are required." });
+    }
+
+    const interview = await Interview.findById(interviewId);
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found." });
+    }
+
+    // Verify ownership
+    if (interview.userId.toString() !== req.userId) {
+      return res.status(403).json({ message: "Unauthorized access to this interview." });
+    }
+
+    const targetQuestion = interview.questions[questionIndex];
+    if (!targetQuestion) {
+      return res.status(400).json({ message: "Invalid question index." });
+    }
+
+    // Don't generate follow-up if answer is empty or already a follow-up
+    if (!targetQuestion.answer || !targetQuestion.answer.trim() || targetQuestion.isFollowUp) {
+      return res.json({ skip: true, message: "No follow-up required." });
+    }
+
+    const messages = [
+      {
+        role: "system",
+        content: `
+You are a real human interviewer conducting a live professional interview.
+
+The candidate just answered a question. Generate ONE natural, adaptive follow-up question that directly probes deeper into a specific technical term, concept, project detail, or claim made in their answer.
+
+Strict Rules:
+- Generate exactly 1 follow-up question.
+- Must be a single sentence between 12 and 22 words.
+- Do NOT repeat the candidate's answer back to them in full.
+- Ask directly and conversationally (e.g., "You mentioned X, how would you handle scenario Y?").
+- Do NOT include quotes, numbering, or introductory chatter.
+`
+      },
+      {
+        role: "user",
+        content: `
+Role: ${interview.role}
+Original Question: ${targetQuestion.question}
+Candidate's Answer: ${targetQuestion.answer}
+`
+      }
+    ];
+
+    const aiResponse = await askAi(messages);
+
+    if (!aiResponse || !aiResponse.trim()) {
+      return res.json({ skip: true, message: "AI returned empty follow-up." });
+    }
+
+    const followUpQuestionText = aiResponse.trim().replace(/^["']|["']$/g, '');
+
+    const newFollowUpObj = {
+      question: followUpQuestionText,
+      difficulty: targetQuestion.difficulty || "medium",
+      timeLimit: 60,
+      isFollowUp: true,
+      parentQuestionIndex: questionIndex,
+    };
+
+    interview.questions.push(newFollowUpObj);
+    await interview.save();
+
+    const newQuestionIndex = interview.questions.length - 1;
+
+    return res.status(200).json({
+      skip: false,
+      followUp: {
+        question: followUpQuestionText,
+        difficulty: newFollowUpObj.difficulty,
+        timeLimit: newFollowUpObj.timeLimit,
+        index: newQuestionIndex,
+        isFollowUp: true,
+      }
     });
 
   } catch (error) {
-    return res.status(500).json({message:`failed to find currentUser Interview report ${error}`})
+    console.error("Error generating follow-up question:", error);
+    // Graceful degradation: allow candidate to proceed without blocking
+    return res.status(200).json({ skip: true, message: error.message });
   }
-}
+};
+
 
 
 
