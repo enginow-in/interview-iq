@@ -83,6 +83,7 @@ Return strictly JSON:
 
 
 export const generateQuestion = async (req, res) => {
+  let creditsDeducted = false;
   try {
     let { role, experience, mode, resumeText, projects, skills } = req.body
 
@@ -94,19 +95,25 @@ export const generateQuestion = async (req, res) => {
       return res.status(400).json({ message: "Role, Experience and Mode are required." })
     }
 
-    const user = await User.findById(req.userId)
+    const user = await User.findOneAndUpdate(
+      { _id: req.userId, credits: { $gte: 50 } },
+      { $inc: { credits: -50 } },
+      { new: true }
+    )
 
     if (!user) {
-      return res.status(404).json({
-        message: "User not found."
-      });
-    }
-
-    if (user.credits < 50) {
+      const userExists = await User.exists({ _id: req.userId });
+      if (!userExists) {
+        return res.status(404).json({
+          message: "User not found."
+        });
+      }
       return res.status(400).json({
         message: "Not enough credits. Minimum 50 required."
       });
     }
+
+    creditsDeducted = true;
 
     const projectText = Array.isArray(projects) && projects.length
       ? projects.join(", ")
@@ -128,9 +135,9 @@ export const generateQuestion = async (req, res) => {
     `;
 
     if (!userPrompt.trim()) {
-      return res.status(400).json({
-        message: "Prompt content is empty."
-      });
+      const err = new Error("Prompt content is empty.");
+      err.status = 400;
+      throw err;
     }
 
     const messages = [
@@ -175,11 +182,9 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
     const aiResponse = await askAi(messages)
 
     if (!aiResponse || !aiResponse.trim()) {
-           
-      return res.status(500).json({
-        message: "AI returned empty response."
-      });
-
+      const err = new Error("AI returned empty response.");
+      err.status = 500;
+      throw err;
     }
 
     const questionsArray = aiResponse
@@ -189,14 +194,10 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       .slice(0, 5);
 
     if (questionsArray.length === 0) {
-      
-      return res.status(500).json({
-        message: "AI failed to generate questions."
-      });
+      const err = new Error("AI failed to generate questions.");
+      err.status = 500;
+      throw err;
     }
-
-    user.credits -= 50;
-    await user.save();
 
     const interview = await Interview.create({
       userId: user._id,
@@ -218,7 +219,11 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       questions: interview.questions
     });
   } catch (error) {
-    return res.status(500).json({message:`failed to create interview ${error}`})
+    if (creditsDeducted) {
+      await User.findByIdAndUpdate(req.userId, { $inc: { credits: 50 } });
+    }
+    const statusCode = error.status || 500;
+    return res.status(statusCode).json({ message: error.message || `failed to create interview ${error}` })
   }
 }
 
