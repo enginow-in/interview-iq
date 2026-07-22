@@ -4,6 +4,15 @@ import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
 
+const cleanJsonResponse = (rawString) => {
+  if (!rawString) return "{}";
+  const match = rawString.match(/```json([\s\S]*?)```/i);
+  if (match) {
+    return match[1].trim();
+  }
+  return rawString.replace(/```/g, "").trim();
+};
+
 export const analyzeResume = async (req, res) => {
   try {
     if (!req.file) {
@@ -57,7 +66,7 @@ Return strictly JSON:
 
     const aiResponse = await askAi(messages)
 
-    const parsed = JSON.parse(aiResponse);
+    const parsed = JSON.parse(cleanJsonResponse(aiResponse));
 
     fs.unlinkSync(filepath)
 
@@ -315,7 +324,7 @@ Answer: ${answer}
     const aiResponse = await askAi(messages)
 
 
-    const parsed = JSON.parse(aiResponse);
+    const parsed = JSON.parse(cleanJsonResponse(aiResponse));
 
     question.answer = answer;
     question.confidence = parsed.confidence;
