@@ -228,6 +228,12 @@ export const submitAnswer = async (req, res) => {
     const { interviewId, questionIndex, answer, timeTaken } = req.body
 
     const interview = await Interview.findById(interviewId)
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found" })
+    }
+    if (interview.userId.toString() !== req.userId) {
+      return res.status(403).json({ message: "Unauthorized access to this interview" })
+    }
     const question = interview.questions[questionIndex]
 
     // If no answer
@@ -341,6 +347,9 @@ export const finishInterview = async (req,res) => {
     if(!interview){
       return res.status(400).json({message:"failed to find Interview"})
     }
+    if (interview.userId.toString() !== req.userId) {
+      return res.status(403).json({ message: "Unauthorized access to this interview" })
+    }
 
     const totalQuestions = interview.questions.length;
 
@@ -416,6 +425,9 @@ export const getInterviewReport = async (req,res) => {
 
     if (!interview) {
       return res.status(404).json({ message: "Interview not found" });
+    }
+    if (interview.userId.toString() !== req.userId) {
+      return res.status(403).json({ message: "Unauthorized access to this interview report" })
     }
 
 
