@@ -25,9 +25,14 @@ function Step3Report({ report }) {
     questionWiseScore = [],
   } = report;
 
-  const questionScoreData = questionWiseScore.map((score, index) => ({
+  const safeQuestionWiseScore = Array.isArray(questionWiseScore)
+    ? questionWiseScore.filter(Boolean)
+    : [];
+  const safeNumber = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+
+  const questionScoreData = safeQuestionWiseScore.map((score, index) => ({
     name: `Q${index + 1}`,
-    score: score.score || 0
+    score: safeNumber(score.score)
   }))
 
   const skills = [
@@ -50,7 +55,7 @@ function Step3Report({ report }) {
     shortTagline = "Work on clarity and confidence.";
   }
 
-  const score = finalScore;
+  const score = safeNumber(finalScore);
   const percentage = (score / 10) * 100;
 
 
@@ -140,11 +145,11 @@ function Step3Report({ report }) {
   startY: currentY,
   margin: { left: margin, right: margin },
   head: [["#", "Question", "Score", "Feedback"]],
-  body: questionWiseScore.map((q, i) => [
+  body: safeQuestionWiseScore.map((q, i) => [
     `${i + 1}`,
-    q.question,
-    `${q.score}/10`,
-    q.feedback,
+    q.question || "No question recorded",
+    `${safeNumber(q.score)}/10`,
+    q.feedback || "No answer submitted.",
   ]),
   styles: {
     fontSize: 9,
@@ -312,7 +317,7 @@ function Step3Report({ report }) {
               Question Breakdown
             </h3>
             <div className='space-y-6'>
-              {questionWiseScore.map((q, i) => (
+              {safeQuestionWiseScore.map((q, i) => (
                 <div key={i} className='bg-gray-50 p-4 sm:p-6 rounded-xl sm:rounded-2xl border border-gray-200'>
 
                   <div className='flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 mb-4'>
