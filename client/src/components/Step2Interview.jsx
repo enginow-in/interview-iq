@@ -17,7 +17,10 @@ function Step2Interview({ interviewData, onFinish }) {
 
   const [isMicOn, setIsMicOn] = useState(true);
   const recognitionRef = useRef(null);
+  const isMicOnRef = useRef(true);
   const [isAIPlaying, setIsAIPlaying] = useState(false);
+  const isAIPlayingRef = useRef(false);
+  const [micError, setMicError] = useState("");
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answer, setAnswer] = useState("");
@@ -32,6 +35,9 @@ function Step2Interview({ interviewData, onFinish }) {
 
 
   const videoRef = useRef(null);
+
+  useEffect(() => { isMicOnRef.current = isMicOn; }, [isMicOn]);
+  useEffect(() => { isAIPlayingRef.current = isAIPlaying; }, [isAIPlaying]);
 
   const currentQuestion = questions[currentIndex];
 
@@ -108,6 +114,7 @@ function Step2Interview({ interviewData, onFinish }) {
 
       utterance.onstart = () => {
         setIsAIPlaying(true);
+        isAIPlayingRef.current = true;
         stopMic()
         videoRef.current?.play();
       };
@@ -117,10 +124,11 @@ function Step2Interview({ interviewData, onFinish }) {
         videoRef.current?.pause();
         videoRef.current.currentTime = 0;
         setIsAIPlaying(false);
+        isAIPlayingRef.current = false;
 
 
 
-        if (isMicOn) {
+        if (isMicOnRef.current) {
           startMic();
         }
         setTimeout(() => {
@@ -217,13 +225,41 @@ function Step2Interview({ interviewData, onFinish }) {
       setAnswer((prev) => prev + " " + transcript);
     };
 
+    let restartTimer;
+    recognition.onerror = (event) => {
+      if (["not-allowed", "service-not-allowed"].includes(event.error)) {
+        isMicOnRef.current = false;
+        setIsMicOn(false);
+        setMicError("Microphone permission was denied. You can continue by typing your answer.");
+      } else if (event.error === "network") {
+        setMicError("Speech recognition lost the network. You can continue by typing your answer.");
+      }
+    };
+
+    recognition.onend = () => {
+      if (isMicOnRef.current && !isAIPlayingRef.current && recognitionRef.current === recognition) {
+        restartTimer = window.setTimeout(() => {
+          try { recognition.start(); } catch { /* recognition is already starting */ }
+        }, 250);
+      }
+    };
+
     recognitionRef.current = recognition;
+
+    return () => {
+      window.clearTimeout(restartTimer);
+      recognition.onend = null;
+      recognition.onerror = null;
+      recognition.stop();
+      recognition.abort();
+      recognitionRef.current = null;
+    };
 
   }, []);
 
 
   const startMic = () => {
-    if (recognitionRef.current && !isAIPlaying) {
+    if (recognitionRef.current && !isAIPlayingRef.current && isMicOnRef.current) {
       try {
         recognitionRef.current.start();
       } catch { }
@@ -241,7 +277,10 @@ function Step2Interview({ interviewData, onFinish }) {
     } else {
       startMic();
     }
-    setIsMicOn(!isMicOn);
+    const nextMicState = !isMicOn;
+    isMicOnRef.current = nextMicState;
+    setIsMicOn(nextMicState);
+    setMicError("");
   };
 
 
@@ -289,6 +328,7 @@ setIsSubmitting(false)
 
   const finishInterview = async () => {
     stopMic()
+    isMicOnRef.current = false;
     setIsMicOn(false)
     try {
       const result = await axios.post(ServerUrl+ "/api/interview/finish" , { interviewId} , {withCredentials:true})
@@ -419,6 +459,8 @@ setIsSubmitting(false)
               className='w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center rounded-full bg-black text-white shadow-lg'>
               {isMicOn ? <FaMicrophone size={20} /> : <FaMicrophoneSlash size={20}/>}
             </motion.button>
+
+            {micError && <p className="text-xs text-amber-700">{micError}</p>}
 
             <motion.button
             onClick={submitAnswer}
