@@ -67,8 +67,9 @@ function InterviewHistory() {
 
                 <div className='mb-6 flex flex-wrap items-center gap-4'>
                     <div className='flex items-center gap-2'>
-                        <label className='text-sm text-gray-500'>Mode</label>
+                        <label htmlFor="mode-filter" className='text-sm text-gray-500'>Mode</label>
                         <select
+                            id="mode-filter"
                             value={mode}
                             onChange={handleFilterChange(setMode)}
                             className='px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-400'
@@ -80,8 +81,9 @@ function InterviewHistory() {
                     </div>
 
                     <div className='flex items-center gap-2'>
-                        <label className='text-sm text-gray-500'>Status</label>
+                        <label htmlFor="status-filter" className='text-sm text-gray-500'>Status</label>
                         <select
+                            id="status-filter"
                             value={status}
                             onChange={handleFilterChange(setStatus)}
                             className='px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-400'
@@ -168,6 +170,7 @@ function InterviewHistory() {
                         <button
                             onClick={() => setPage((p) => Math.max(p - 1, 1))}
                             disabled={page === 1}
+                            aria-label="Previous page"
                             className='p-3 rounded-full bg-white shadow hover:shadow-md transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:shadow'
                         >
                             <FaChevronLeft className='text-gray-600' />
@@ -180,6 +183,7 @@ function InterviewHistory() {
                         <button
                             onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
                             disabled={page === totalPages}
+                            aria-label="Next page"
                             className='p-3 rounded-full bg-white shadow hover:shadow-md transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:shadow'
                         >
                             <FaChevronRight className='text-gray-600' />
