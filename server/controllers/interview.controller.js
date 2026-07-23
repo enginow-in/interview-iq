@@ -399,11 +399,29 @@ export const finishInterview = async (req,res) => {
 
 export const getMyInterviews = async (req,res) => {
   try {
-    const interviews = await Interview.find({userId:req.userId})
-    .sort({ createdAt: -1 })
-    .select("role experience mode finalScore status createdAt");
+    const page = Math.max(parseInt(req.query.page) || 1, 1)
+    const limit = Math.max(parseInt(req.query.limit) || 6, 1)
+    const { mode, status } = req.query
 
-    return res.status(200).json(interviews)
+    const filter = { userId: req.userId }
+    if (mode && mode !== "all") filter.mode = mode
+    if (status && status !== "all") filter.status = status
+
+    const [interviews, totalInterviews] = await Promise.all([
+      Interview.find(filter)
+        .sort({ createdAt: -1 })
+        .select("role experience mode finalScore status createdAt")
+        .skip((page - 1) * limit)
+        .limit(limit),
+      Interview.countDocuments(filter)
+    ])
+
+    return res.status(200).json({
+      interviews,
+      currentPage: page,
+      totalPages: Math.max(Math.ceil(totalInterviews / limit), 1),
+      totalInterviews
+    })
 
   } catch (error) {
      return res.status(500).json({message:`failed to find currentUser Interview ${error}`})
