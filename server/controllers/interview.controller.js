@@ -225,10 +225,27 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
 
 export const submitAnswer = async (req, res) => {
   try {
-    const { interviewId, questionIndex, answer, timeTaken } = req.body
+    const { interviewId, questionIndex, answer, timeTaken } = req.body;
 
-    const interview = await Interview.findById(interviewId)
-    const question = interview.questions[questionIndex]
+    const interview = await Interview.findById(interviewId);
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found" });
+    }
+
+    if (interview.userId.toString() !== req.userId) {
+      return res.status(403).json({ message: "Unauthorized access to interview" });
+    }
+
+    if (
+      questionIndex === undefined ||
+      questionIndex === null ||
+      questionIndex < 0 ||
+      questionIndex >= interview.questions.length
+    ) {
+      return res.status(400).json({ message: "Invalid question index" });
+    }
+
+    const question = interview.questions[questionIndex];
 
     // If no answer
     if (!answer) {
