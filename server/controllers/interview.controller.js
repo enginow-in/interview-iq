@@ -228,7 +228,13 @@ export const submitAnswer = async (req, res) => {
     const { interviewId, questionIndex, answer, timeTaken } = req.body
 
     const interview = await Interview.findById(interviewId)
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found" });
+    }
     const question = interview.questions[questionIndex]
+    if (!question) {
+      return res.status(404).json({ message: "Question index invalid" });
+    }
 
     // If no answer
     if (!answer) {
