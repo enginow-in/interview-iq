@@ -2,27 +2,47 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from "axios"
 import { ServerUrl } from '../App'
-import { FaArrowLeft } from 'react-icons/fa'
+import { FaArrowLeft, FaChevronLeft, FaChevronRight } from 'react-icons/fa'
+
+const PAGE_SIZE = 6
+
 function InterviewHistory() {
     const [interviews, setInterviews] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [page, setPage] = useState(1)
+    const [totalPages, setTotalPages] = useState(1)
+    const [mode, setMode] = useState("all")
+    const [status, setStatus] = useState("all")
     const navigate = useNavigate()
 
     useEffect(() => {
         const getMyInterviews = async () => {
+            setLoading(true)
             try {
-                const result = await axios.get(ServerUrl + "/api/interview/get-interview", { withCredentials: true })
+                const result = await axios.get(ServerUrl + "/api/interview/get-interview", {
+                    withCredentials: true,
+                    params: { page, limit: PAGE_SIZE, mode, status }
+                })
 
-                setInterviews(result.data)
+                setInterviews(result.data.interviews)
+                setTotalPages(result.data.totalPages)
 
             } catch (error) {
                 console.log(error)
+            } finally {
+                setLoading(false)
             }
 
         }
 
         getMyInterviews()
 
-    }, [])
+    }, [page, mode, status])
+
+    const handleFilterChange = (setter) => (e) => {
+        setter(e.target.value)
+        setPage(1)
+    }
 
 
     return (
@@ -45,8 +65,41 @@ function InterviewHistory() {
                     </div>
                 </div>
 
+                <div className='mb-6 flex flex-wrap items-center gap-4'>
+                    <div className='flex items-center gap-2'>
+                        <label className='text-sm text-gray-500'>Mode</label>
+                        <select
+                            value={mode}
+                            onChange={handleFilterChange(setMode)}
+                            className='px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-400'
+                        >
+                            <option value="all">All Modes</option>
+                            <option value="HR">HR</option>
+                            <option value="Technical">Technical</option>
+                        </select>
+                    </div>
 
-                {interviews.length === 0 ?
+                    <div className='flex items-center gap-2'>
+                        <label className='text-sm text-gray-500'>Status</label>
+                        <select
+                            value={status}
+                            onChange={handleFilterChange(setStatus)}
+                            className='px-3 py-2 rounded-lg border border-gray-200 bg-white text-sm text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-400'
+                        >
+                            <option value="all">All Statuses</option>
+                            <option value="completed">Completed</option>
+                            <option value="Incompleted">Incomplete</option>
+                        </select>
+                    </div>
+                </div>
+
+
+                {loading ?
+                    <div className='bg-white p-10 rounded-2xl shadow text-center'>
+                        <p className='text-gray-500'>Loading interviews...</p>
+                    </div>
+
+                    : interviews.length === 0 ?
                     <div className='bg-white p-10 rounded-2xl shadow text-center'>
                         <p className='text-gray-500'>
                             No interviews found. Start your first interview.
@@ -107,6 +160,30 @@ function InterviewHistory() {
                         ))
                         }
 
+                    </div>
+                }
+
+                {!loading && totalPages > 1 &&
+                    <div className='mt-8 flex items-center justify-center gap-4'>
+                        <button
+                            onClick={() => setPage((p) => Math.max(p - 1, 1))}
+                            disabled={page === 1}
+                            className='p-3 rounded-full bg-white shadow hover:shadow-md transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:shadow'
+                        >
+                            <FaChevronLeft className='text-gray-600' />
+                        </button>
+
+                        <span className='text-sm text-gray-600'>
+                            Page {page} of {totalPages}
+                        </span>
+
+                        <button
+                            onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+                            disabled={page === totalPages}
+                            className='p-3 rounded-full bg-white shadow hover:shadow-md transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:shadow'
+                        >
+                            <FaChevronRight className='text-gray-600' />
+                        </button>
                     </div>
                 }
             </div>
