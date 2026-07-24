@@ -82,6 +82,9 @@ Return strictly JSON:
 };
 
 
+// Module-level constant — avoids recreating the array on every request
+const ALLOWED_INTERVIEW_MODES = ["HR", "Technical"]
+
 export const generateQuestion = async (req, res) => {
   try {
     let { role, experience, mode, resumeText, projects, skills } = req.body
@@ -92,6 +95,15 @@ export const generateQuestion = async (req, res) => {
 
     if (!role || !experience || !mode) {
       return res.status(400).json({ message: "Role, Experience and Mode are required." })
+    }
+
+    // Validate mode against the Mongoose enum before reaching the DB.
+    // Without this, an invalid mode causes Interview.create() to throw a Mongoose
+    // ValidationError which surfaces as a raw 500, leaking DB internals to the client.
+    if (!ALLOWED_INTERVIEW_MODES.includes(mode)) {
+      return res.status(400).json({
+        message: `Invalid mode. Allowed values are: ${ALLOWED_INTERVIEW_MODES.map(m => `'${m}'`).join(" or ")}.`
+      })
     }
 
     const user = await User.findById(req.userId)
