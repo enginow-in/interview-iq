@@ -10,6 +10,7 @@ function Pricing() {
   const navigate = useNavigate()
   const [selectedPlan, setSelectedPlan] = useState("free");
   const [loadingPlan, setLoadingPlan] = useState(null);
+  const [paymentError, setPaymentError] = useState("");
   const dispatch = useDispatch()
 
   const plans = [
@@ -100,8 +101,10 @@ function Pricing() {
 
       setLoadingPlan(null);
     } catch (error) {
-     console.log(error)
-     setLoadingPlan(null);
+      console.log(error)
+      const errMsg = error.response?.data?.message || "Failed to initialize payment. Please try again or contact support."
+      setPaymentError(errMsg)
+      setLoadingPlan(null);
     }
   }
 
@@ -125,6 +128,23 @@ function Pricing() {
           </p>
         </div>
       </div>
+
+      {/* Payment error banner — only shown when order creation fails */}
+      {paymentError && (
+        <div
+          role="alert"
+          className="max-w-6xl mx-auto mb-6 px-5 py-4 bg-red-50 border border-red-200 text-red-700 rounded-2xl text-center text-sm font-medium flex items-center justify-between gap-4"
+        >
+          <span>{paymentError}</span>
+          <button
+            onClick={() => setPaymentError("")}
+            className="text-red-400 hover:text-red-600 font-bold text-lg leading-none"
+            aria-label="Dismiss error"
+          >
+            &times;
+          </button>
+        </div>
+      )}
 
 
       <div className='grid md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto'>
