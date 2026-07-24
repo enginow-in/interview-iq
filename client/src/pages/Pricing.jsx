@@ -62,6 +62,9 @@ function Pricing() {
   const handlePayment = async (plan) => {
     try {
       setLoadingPlan(plan.id)
+      // Clear any previous error when a new attempt starts
+      // so stale messages do not persist while the request is in-flight.
+      setPaymentError("")
 
       const amount =  
       plan.id === "basic" ? 100 :
@@ -101,7 +104,7 @@ function Pricing() {
 
       setLoadingPlan(null);
     } catch (error) {
-      console.log(error)
+      console.error(error)
       const errMsg = error.response?.data?.message || "Failed to initialize payment. Please try again or contact support."
       setPaymentError(errMsg)
       setLoadingPlan(null);
@@ -129,10 +132,11 @@ function Pricing() {
         </div>
       </div>
 
-      {/* Payment error banner — only shown when order creation fails */}
+      {/* Payment error banner — shown when order creation fails, dismissible */}
       {paymentError && (
         <div
           role="alert"
+          aria-live="polite"
           className="max-w-6xl mx-auto mb-6 px-5 py-4 bg-red-50 border border-red-200 text-red-700 rounded-2xl text-center text-sm font-medium flex items-center justify-between gap-4"
         >
           <span>{paymentError}</span>
