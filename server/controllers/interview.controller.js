@@ -290,6 +290,11 @@ Feedback Rules:
 - Do NOT explain scoring.
 - Keep tone professional and honest.
 
+STAR Method Analysis Rules:
+- Analyze if the candidate used the STAR (Situation, Task, Action, Result) method in their answer.
+- Provide a short feedback (15-25 words) on what parts of STAR were successfully covered and what parts were missed.
+- If the question is not behavioral, just provide a brief note on how they could structure their answer better.
+
 Return ONLY valid JSON in this format:
 
 {
@@ -297,7 +302,8 @@ Return ONLY valid JSON in this format:
   "communication": number,
   "correctness": number,
   "finalScore": number,
-  "feedback": "short human feedback"
+  "feedback": "short human feedback",
+  "starFeedback": "STAR method analysis feedback"
 }
 `
       }
@@ -323,6 +329,7 @@ Answer: ${answer}
     question.correctness = parsed.correctness;
     question.score = parsed.finalScore;
     question.feedback = parsed.feedback;
+    question.starFeedback = parsed.starFeedback;
     await interview.save();
 
 
@@ -386,6 +393,7 @@ export const finishInterview = async (req,res) => {
         question: q.question,
         score: q.score || 0,
         feedback: q.feedback || "",
+        starFeedback: q.starFeedback || "",
         confidence: q.confidence || 0,
         communication: q.communication || 0,
         correctness: q.correctness || 0,
