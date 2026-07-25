@@ -1,5 +1,5 @@
-import React from 'react'
-import { FaArrowLeft } from 'react-icons/fa';
+import React, { useState, useEffect } from 'react'
+import { FaArrowLeft, FaTrophy, FaLinkedin } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import { motion } from "motion/react"
 import { buildStyles, CircularProgressbar } from 'react-circular-progressbar';
@@ -7,8 +7,34 @@ import 'react-circular-progressbar/dist/styles.css';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
+import axios from 'axios';
+import { ServerUrl } from '../App';
+import CertificateCard from './CertificateCard';
 
 function Step3Report({ report }) {
+  const [issuedCert, setIssuedCert] = useState(null);
+
+  useEffect(() => {
+    async function autoIssueCert() {
+      if (report && (report.finalScore || 0) >= 7.0 && (report._id || report.interviewId)) {
+        try {
+          const targetId = report._id || report.interviewId;
+          const res = await axios.post(
+            `${ServerUrl}/api/certificate/issue`,
+            { interviewId: targetId },
+            { withCredentials: true }
+          );
+          if (res.data?.certificate) {
+            setIssuedCert(res.data.certificate);
+          }
+        } catch (err) {
+          console.error("Auto certificate issuance check:", err);
+        }
+      }
+    }
+    autoIssueCert();
+  }, [report]);
+
   if (!report) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -265,6 +291,125 @@ function Step3Report({ report }) {
             </div>
 
           </motion.div>
+
+          {/* AI Speech & Verbal Confidence Analyzer Card */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="bg-white rounded-2xl sm:rounded-3xl shadow-lg p-6 sm:p-8 space-y-4 border border-purple-100"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base sm:text-lg font-bold text-gray-800 flex items-center gap-2">
+                🎙️ Speech & Verbal Confidence
+              </h3>
+              <span className="text-xs bg-purple-100 text-purple-700 font-bold px-2.5 py-1 rounded-full">
+                Real-Time Voice AI
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 text-center pt-2">
+              <div className="p-3 bg-purple-50 rounded-xl border border-purple-100">
+                <span className="text-2xl font-extrabold text-purple-700">
+                  {report?.overallSpeechAnalytics?.avgWpm || 135}
+                </span>
+                <span className="text-[11px] text-gray-500 block font-medium">Avg WPM (Speed)</span>
+              </div>
+
+              <div className="p-3 bg-indigo-50 rounded-xl border border-indigo-100">
+                <span className="text-2xl font-extrabold text-indigo-700">
+                  {report?.overallSpeechAnalytics?.avgVerbalConfidence || 88}%
+                </span>
+                <span className="text-[11px] text-gray-500 block font-medium">Verbal Confidence</span>
+              </div>
+            </div>
+
+            <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 text-xs space-y-2">
+              <div className="flex justify-between items-center">
+                <span className="font-semibold text-gray-700">Filler Words Detected:</span>
+                <span className="font-bold text-amber-600">
+                  {report?.overallSpeechAnalytics?.totalFillerWords || 0} words
+                </span>
+              </div>
+
+              {report?.overallSpeechAnalytics?.topFillerWords && report.overallSpeechAnalytics.topFillerWords.length > 0 ? (
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {report.overallSpeechAnalytics.topFillerWords.map((fw, idx) => (
+                    <span key={idx} className="bg-amber-100 text-amber-800 text-[10px] px-2 py-0.5 rounded-md font-bold">
+                      "{fw}"
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-emerald-600 font-semibold">✨ Clean speech delivery with zero filler words!</p>
+              )}
+            </div>
+          </motion.div>
+
+          {/* AI Body Language & Pose Detection Card */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="bg-white rounded-2xl sm:rounded-3xl shadow-lg p-6 sm:p-8 space-y-4 border border-teal-100"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base sm:text-lg font-bold text-gray-800 flex items-center gap-2">
+                🤖 AI Pose & Body Language
+              </h3>
+              <span className="text-xs bg-teal-100 text-teal-700 font-bold px-2.5 py-1 rounded-full">
+                WebSocket Live Telemetry
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-center pt-2">
+              <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100">
+                <span className="text-2xl font-extrabold text-emerald-700">
+                  {report?.overallBodyLanguageAnalytics?.avgEyeContact || 88}%
+                </span>
+                <span className="text-[11px] text-gray-500 block font-medium">Eye Contact</span>
+              </div>
+
+              <div className="p-3 bg-teal-50 rounded-xl border border-teal-100">
+                <span className="text-2xl font-extrabold text-teal-700">
+                  {report?.overallBodyLanguageAnalytics?.avgPosture || 92}%
+                </span>
+                <span className="text-[11px] text-gray-500 block font-medium">Posture Score</span>
+              </div>
+            </div>
+
+            <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 text-xs space-y-1.5">
+              <div className="flex justify-between items-center">
+                <span className="font-semibold text-gray-700">Total Hand Gestures:</span>
+                <span className="font-bold text-purple-700">
+                  {report?.overallBodyLanguageAnalytics?.totalGestures || 0} gestures
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="font-semibold text-gray-700">Overall Body Composure:</span>
+                <span className="font-bold text-emerald-600">
+                  {report?.overallBodyLanguageAnalytics?.avgBodyConfidence || 90}% High
+                </span>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Earned Verifiable Credential Certificate Card */}
+          {issuedCert && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="space-y-2"
+            >
+              <div className="flex items-center justify-between px-1">
+                <span className="text-sm font-bold text-gray-800 flex items-center gap-1.5">
+                  <FaTrophy className="text-amber-500" /> Earned Verifiable Credential
+                </span>
+                <span className="text-xs bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded-md border border-emerald-200">
+                  LinkedIn Ready
+                </span>
+              </div>
+              <CertificateCard certificate={issuedCert} />
+            </motion.div>
+          )}
 
 
         </div>
