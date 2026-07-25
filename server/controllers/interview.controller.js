@@ -227,8 +227,24 @@ export const submitAnswer = async (req, res) => {
   try {
     const { interviewId, questionIndex, answer, timeTaken } = req.body
 
+    // Validate required fields are present
+    if (!interviewId || questionIndex === undefined || questionIndex === null) {
+      return res.status(400).json({ message: "interviewId and questionIndex are required." });
+    }
+
     const interview = await Interview.findById(interviewId)
-    const question = interview.questions[questionIndex]
+
+    if (!interview) {
+      return res.status(404).json({ message: "Interview not found." });
+    }
+
+    // Validate questionIndex is a non-negative integer within bounds
+    const index = parseInt(questionIndex);
+
+    if (isNaN(index) || index < 0 || index >= interview.questions.length) {
+      return res.status(400).json({ message: "Invalid question index." });
+    }
+    const question = interview.questions[index]
 
     // If no answer
     if (!answer) {
