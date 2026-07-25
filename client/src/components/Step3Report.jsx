@@ -144,7 +144,7 @@ function Step3Report({ report }) {
     `${i + 1}`,
     q.question,
     `${q.score}/10`,
-    q.feedback,
+    q.starFeedback ? `${q.feedback}\n\n[STAR]: ${q.starFeedback}` : q.feedback,
   ]),
   styles: {
     fontSize: 9,
@@ -343,6 +343,17 @@ function Step3Report({ report }) {
                         : "No feedback available for this question."}
                     </p>
                   </div>
+
+                  {q.starFeedback && q.starFeedback.trim() !== "" && (
+                    <div className='bg-blue-50 border border-blue-200 p-4 rounded-lg mt-3'>
+                      <p className='text-xs text-blue-600 font-semibold mb-1'>
+                        STAR Method Analysis
+                      </p>
+                      <p className='text-sm text-gray-700 leading-relaxed'>
+                        {q.starFeedback}
+                      </p>
+                    </div>
+                  )}
 
                 </div>
               ))}
