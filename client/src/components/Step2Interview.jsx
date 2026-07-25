@@ -12,7 +12,8 @@ import { ServerUrl } from '../App'
 import { BsArrowRight } from 'react-icons/bs'
 
 function Step2Interview({ interviewData, onFinish }) {
-  const { interviewId, questions, userName } = interviewData;
+  const { interviewId, userName } = interviewData;
+  const [questions, setQuestions] = useState(interviewData.questions);
   const [isIntroPhase, setIsIntroPhase] = useState(true);
 
   const [isMicOn, setIsMicOn] = useState(true);
@@ -260,6 +261,15 @@ function Step2Interview({ interviewData, onFinish }) {
       } , {withCredentials:true})
 
       setFeedback(result.data.feedback)
+      
+      if (result.data.nextQuestion && currentIndex + 1 < questions.length) {
+        setQuestions(prev => {
+          const newQ = [...prev];
+          newQ[currentIndex + 1] = { ...newQ[currentIndex + 1], question: result.data.nextQuestion };
+          return newQ;
+        });
+      }
+
       speakText(result.data.feedback)
       setIsSubmitting(false)
     } catch (error) {

@@ -257,6 +257,8 @@ export const submitAnswer = async (req, res) => {
     }
 
 
+    const isLastQuestion = parseInt(questionIndex) >= interview.questions.length - 1;
+
     const messages = [
       {
         role: "system",
@@ -290,6 +292,13 @@ Feedback Rules:
 - Do NOT explain scoring.
 - Keep tone professional and honest.
 
+${!isLastQuestion ? `
+Next Question Generation Rules:
+- Generate a dynamic follow-up question based on the candidate's answer.
+- If their answer was incomplete or vague, ask them to clarify or dive deeper into their previous answer.
+- If their answer was perfect, ask a completely new question related to their role.
+- Keep it to a single sentence (15-25 words).
+- DO NOT add introductory text like "Sure, my next question is...". Just output the question.` : ''}
 Return ONLY valid JSON in this format:
 
 {
@@ -297,7 +306,8 @@ Return ONLY valid JSON in this format:
   "communication": number,
   "correctness": number,
   "finalScore": number,
-  "feedback": "short human feedback"
+  "feedback": "short human feedback"${!isLastQuestion ? `,
+  "nextQuestion": "The dynamic follow-up question string"` : ''}
 }
 `
       }
@@ -323,10 +333,16 @@ Answer: ${answer}
     question.correctness = parsed.correctness;
     question.score = parsed.finalScore;
     question.feedback = parsed.feedback;
+    if (!isLastQuestion && parsed.nextQuestion) {
+      interview.questions[parseInt(questionIndex) + 1].question = parsed.nextQuestion;
+    }
     await interview.save();
 
 
-    return res.status(200).json({feedback :parsed.feedback})
+    return res.status(200).json({
+      feedback: parsed.feedback,
+      nextQuestion: parsed.nextQuestion || null
+    })
   } catch (error) {
     return res.status(500).json({message:`failed to submit answer ${error}`})
 
