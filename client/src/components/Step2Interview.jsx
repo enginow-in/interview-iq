@@ -12,7 +12,7 @@ import { ServerUrl } from '../App'
 import { BsArrowRight } from 'react-icons/bs'
 
 function Step2Interview({ interviewData, onFinish }) {
-  const { interviewId, questions, userName } = interviewData;
+  const { interviewId, questions, userName, mode } = interviewData;
   const [isIntroPhase, setIsIntroPhase] = useState(true);
 
   const [isMicOn, setIsMicOn] = useState(true);
@@ -41,37 +41,43 @@ function Step2Interview({ interviewData, onFinish }) {
       const voices = window.speechSynthesis.getVoices();
       if (!voices.length) return;
 
-      // Try known female voices first
-      const femaleVoice =
-        voices.find(v =>
-          v.name.toLowerCase().includes("zira") ||
-          v.name.toLowerCase().includes("samantha") ||
-          v.name.toLowerCase().includes("female")
-        );
+      const femaleVoice = voices.find(v =>
+        v.name.toLowerCase().includes("zira") ||
+        v.name.toLowerCase().includes("samantha") ||
+        v.name.toLowerCase().includes("female")
+      );
 
-      if (femaleVoice) {
-        setSelectedVoice(femaleVoice);
-        setVoiceGender("female");
-        return;
+      const maleVoice = voices.find(v =>
+        v.name.toLowerCase().includes("david") ||
+        v.name.toLowerCase().includes("mark") ||
+        v.name.toLowerCase().includes("male")
+      );
+
+      if (mode === "Technical") {
+        if (maleVoice) {
+          setSelectedVoice(maleVoice);
+          setVoiceGender("male");
+          return;
+        } else if (femaleVoice) {
+          setSelectedVoice(femaleVoice);
+          setVoiceGender("female");
+          return;
+        }
+      } else {
+        if (femaleVoice) {
+          setSelectedVoice(femaleVoice);
+          setVoiceGender("female");
+          return;
+        } else if (maleVoice) {
+          setSelectedVoice(maleVoice);
+          setVoiceGender("male");
+          return;
+        }
       }
 
-      // Try known male voices
-      const maleVoice =
-        voices.find(v =>
-          v.name.toLowerCase().includes("david") ||
-          v.name.toLowerCase().includes("mark") ||
-          v.name.toLowerCase().includes("male")
-        );
-
-      if (maleVoice) {
-        setSelectedVoice(maleVoice);
-        setVoiceGender("male");
-        return;
-      }
-
-      // Fallback: first voice (assume female)
+      // Fallback
       setSelectedVoice(voices[0]);
-      setVoiceGender("female");
+      setVoiceGender(mode === "Technical" ? "male" : "female");
     };
 
     loadVoices();
@@ -101,9 +107,14 @@ function Step2Interview({ interviewData, onFinish }) {
 
       utterance.voice = selectedVoice;
 
-      // Human-like pacing
-      utterance.rate = 0.92;     // slightly slower than normal
-      utterance.pitch = 1.05;    // small warmth
+      // Human-like pacing based on persona
+      if (mode === "Technical") {
+        utterance.rate = 1.0;
+        utterance.pitch = 0.8; // Authoritative, strict
+      } else {
+        utterance.rate = 1.05;
+        utterance.pitch = 1.2; // Friendly, upbeat
+      }
       utterance.volume = 1;
 
       utterance.onstart = () => {
