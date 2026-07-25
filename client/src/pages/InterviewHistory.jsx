@@ -5,14 +5,22 @@ import { ServerUrl } from '../App'
 import { FaArrowLeft } from 'react-icons/fa'
 function InterviewHistory() {
     const [interviews, setInterviews] = useState([])
+    const [mode, setMode] = useState('all')
+    const [status, setStatus] = useState('all')
+    const [page, setPage] = useState(1)
+    const [pagination, setPagination] = useState({ currentPage: 1, totalPages: 1, totalInterviews: 0 })
     const navigate = useNavigate()
 
     useEffect(() => {
         const getMyInterviews = async () => {
             try {
-                const result = await axios.get(ServerUrl + "/api/interview/get-interview", { withCredentials: true })
+                const result = await axios.get(ServerUrl + "/api/interview/get-interview", {
+                    params: { page, limit: 10, mode, status },
+                    withCredentials: true
+                })
 
-                setInterviews(result.data)
+                setInterviews(result.data.interviews)
+                setPagination(result.data)
 
             } catch (error) {
                 console.log(error)
@@ -22,7 +30,12 @@ function InterviewHistory() {
 
         getMyInterviews()
 
-    }, [])
+    }, [page, mode, status])
+
+    const updateFilter = (setter) => (event) => {
+        setter(event.target.value)
+        setPage(1)
+    }
 
 
     return (
@@ -43,6 +56,25 @@ function InterviewHistory() {
                         </p>
 
                     </div>
+                </div>
+
+                <div className='mb-6 flex flex-wrap gap-4'>
+                    <label className='flex flex-col gap-1 text-sm text-gray-600'>
+                        Mode
+                        <select value={mode} onChange={updateFilter(setMode)} className='rounded-lg border border-gray-200 bg-white px-4 py-2 shadow-sm'>
+                            <option value='all'>All modes</option>
+                            <option value='HR'>HR</option>
+                            <option value='Technical'>Technical</option>
+                        </select>
+                    </label>
+                    <label className='flex flex-col gap-1 text-sm text-gray-600'>
+                        Status
+                        <select value={status} onChange={updateFilter(setStatus)} className='rounded-lg border border-gray-200 bg-white px-4 py-2 shadow-sm'>
+                            <option value='all'>All statuses</option>
+                            <option value='completed'>Completed</option>
+                            <option value='Incompleted'>Incomplete</option>
+                        </select>
+                    </label>
                 </div>
 
 
@@ -109,6 +141,26 @@ function InterviewHistory() {
 
                     </div>
                 }
+
+                {pagination.totalInterviews > 0 && <div className='mt-8 flex items-center justify-between rounded-xl bg-white p-4 shadow'>
+                    <button
+                        disabled={pagination.currentPage <= 1}
+                        onClick={() => setPage((currentPage) => currentPage - 1)}
+                        className='rounded-lg bg-gray-100 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50'
+                    >
+                        Previous
+                    </button>
+                    <span className='text-sm text-gray-500'>
+                        Page {pagination.currentPage} of {pagination.totalPages}
+                    </span>
+                    <button
+                        disabled={pagination.currentPage >= pagination.totalPages}
+                        onClick={() => setPage((currentPage) => currentPage + 1)}
+                        className='rounded-lg bg-emerald-600 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50'
+                    >
+                        Next
+                    </button>
+                </div>}
             </div>
 
         </div>
