@@ -22,6 +22,7 @@ function Step3Report({ report }) {
     confidence = 0,
     communication = 0,
     correctness = 0,
+    avgCustomMetrics,
     questionWiseScore = [],
   } = report;
 
@@ -30,11 +31,16 @@ function Step3Report({ report }) {
     score: score.score || 0
   }))
 
-  const skills = [
-    { label: "Confidence", value: confidence },
-    { label: "Communication", value: communication },
-    { label: "Correctness", value: correctness },
-  ];
+  let skills = [];
+  if (avgCustomMetrics && Object.keys(avgCustomMetrics).length > 0) {
+    skills = Object.entries(avgCustomMetrics).map(([label, value]) => ({ label, value }));
+  } else {
+    skills = [
+      { label: "Confidence", value: confidence },
+      { label: "Communication", value: communication },
+      { label: "Correctness", value: correctness },
+    ];
+  }
 
   let performanceText = "";
   let shortTagline = "";
@@ -100,9 +106,9 @@ function Step3Report({ report }) {
 
   doc.setFontSize(12);
 
-  doc.text(`Confidence: ${confidence}`, margin + 10, currentY + 10);
-  doc.text(`Communication: ${communication}`, margin + 10, currentY + 18);
-  doc.text(`Correctness: ${correctness}`, margin + 10, currentY + 26);
+  skills.forEach((skill, idx) => {
+    doc.text(`${skill.label}: ${skill.value}`, margin + 10, currentY + 10 + (idx * 8));
+  });
 
   currentY += 45;
 

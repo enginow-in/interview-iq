@@ -23,6 +23,7 @@ function Step1SetUp({ onStart }) {
     const [projects, setProjects] = useState([]);
     const [skills, setSkills] = useState([]);
     const [resumeText, setResumeText] = useState("");
+    const [customRubric, setCustomRubric] = useState("");
     const [analysisDone, setAnalysisDone] = useState(false);
     const [analyzing, setAnalyzing] = useState(false);
 
@@ -57,7 +58,7 @@ function Step1SetUp({ onStart }) {
     const handleStart = async () => {
         setLoading(true)
         try {
-           const result = await axios.post(ServerUrl + "/api/interview/generate-questions" , {role, experience, mode , resumeText, projects, skills } , {withCredentials:true}) 
+           const result = await axios.post(ServerUrl + "/api/interview/generate-questions" , {role, experience, mode , resumeText, projects, skills, customRubric } , {withCredentials:true})
            console.log(result.data)
            if(userData){
             dispatch(setUserData({...userData , credits:result.data.creditsLeft}))
@@ -172,6 +173,13 @@ function Step1SetUp({ onStart }) {
                             <option value="HR">HR Interview</option>
 
                         </select>
+
+                        <div className='relative'>
+                            <textarea placeholder='Custom Grading Rubric (Optional)&#10;e.g. "Score me on Empathy and Sales Pitching"'
+                                rows="3"
+                                className='w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-green-500 outline-none transition resize-none'
+                                onChange={(e) => setCustomRubric(e.target.value)} value={customRubric} />
+                        </div>
 
                         {!analysisDone && (
                             <motion.div

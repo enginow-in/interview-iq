@@ -84,7 +84,7 @@ Return strictly JSON:
 
 export const generateQuestion = async (req, res) => {
   try {
-    let { role, experience, mode, resumeText, projects, skills } = req.body
+    let { role, experience, mode, resumeText, projects, skills, customRubric } = req.body
 
     role = role?.trim();
     experience = experience?.trim();
@@ -203,6 +203,7 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       role,
       experience,
       mode,
+      customRubric,
       resumeText: safeResume,
       questions: questionsArray.map((q, index) => ({
         question: q,
@@ -265,11 +266,14 @@ You are a professional human interviewer evaluating a candidate's answer in a re
 
 Evaluate naturally and fairly, like a real person would.
 
+${interview.customRubric ? `
+Score the answer (0 to 10) based on this custom rubric: "${interview.customRubric}".
+Identify the key metrics from the rubric and score them individually.` : `
 Score the answer in these areas (0 to 10):
 
 1. Confidence – Does the answer sound clear, confident, and well-presented?
 2. Communication – Is the language simple, clear, and easy to understand?
-3. Correctness – Is the answer accurate, relevant, and complete?
+3. Correctness – Is the answer accurate, relevant, and complete?`}
 
 Rules:
 - Be realistic and unbiased.
@@ -279,7 +283,7 @@ Rules:
 - Consider clarity, structure, and relevance.
 
 Calculate:
-finalScore = average of confidence, communication, and correctness (rounded to nearest whole number).
+finalScore = average of all scored metrics (rounded to nearest whole number).
 
 Feedback Rules:
 - Write natural human feedback.
@@ -293,11 +297,11 @@ Feedback Rules:
 Return ONLY valid JSON in this format:
 
 {
-  "confidence": number,
-  "communication": number,
-  "correctness": number,
   "finalScore": number,
-  "feedback": "short human feedback"
+  "feedback": "short human feedback",
+${interview.customRubric ? `  "customMetrics": { "Metric 1 Name": number, "Metric 2 Name": number }` : `  "confidence": number,
+  "communication": number,
+  "correctness": number`}
 }
 `
       }
@@ -318,9 +322,13 @@ Answer: ${answer}
     const parsed = JSON.parse(aiResponse);
 
     question.answer = answer;
-    question.confidence = parsed.confidence;
-    question.communication = parsed.communication;
-    question.correctness = parsed.correctness;
+    if (interview.customRubric && parsed.customMetrics) {
+      question.customMetrics = parsed.customMetrics;
+    } else {
+      question.confidence = parsed.confidence;
+      question.communication = parsed.communication;
+      question.correctness = parsed.correctness;
+    }
     question.score = parsed.finalScore;
     question.feedback = parsed.feedback;
     await interview.save();
@@ -349,11 +357,21 @@ export const finishInterview = async (req,res) => {
     let totalCommunication = 0;
     let totalCorrectness = 0;
 
+    let metricTotals = {};
+    let metricCounts = {};
+
     interview.questions.forEach((q) => {
       totalScore += q.score || 0;
       totalConfidence += q.confidence || 0;
       totalCommunication += q.communication || 0;
       totalCorrectness += q.correctness || 0;
+      
+      if (interview.customRubric && q.customMetrics) {
+        for (const [key, value] of q.customMetrics.entries()) {
+          metricTotals[key] = (metricTotals[key] || 0) + value;
+          metricCounts[key] = (metricCounts[key] || 0) + 1;
+        }
+      }
     });
 
     const finalScore = totalQuestions
@@ -372,6 +390,14 @@ export const finishInterview = async (req,res) => {
       ? totalCorrectness / totalQuestions
       : 0;
 
+    let avgCustomMetrics = {};
+    if (interview.customRubric) {
+      for (const key in metricTotals) {
+        avgCustomMetrics[key] = Number((metricTotals[key] / metricCounts[key]).toFixed(1));
+      }
+      interview.avgCustomMetrics = avgCustomMetrics;
+    }
+
     interview.finalScore = finalScore;
     interview.status = "completed";
 
@@ -389,7 +415,9 @@ export const finishInterview = async (req,res) => {
         confidence: q.confidence || 0,
         communication: q.communication || 0,
         correctness: q.correctness || 0,
+        customMetrics: q.customMetrics || {},
       })),
+      avgCustomMetrics: interview.customRubric ? avgCustomMetrics : undefined,
     })
   } catch (error) {
     return res.status(500).json({message:`failed to finish Interview ${error}`})

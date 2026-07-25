@@ -10,6 +10,7 @@ const questionsSchema = new mongoose.Schema({
   confidence: { type: Number, default: 0 },
 communication: { type: Number, default: 0 },
 correctness: { type: Number, default: 0 },
+  customMetrics: { type: Map, of: Number },
 })
 
 
@@ -36,6 +37,9 @@ const interviewSchema = new mongoose.Schema({
      type:String
     },
     questions:[questionsSchema],
+    
+    customRubric: { type: String },
+    avgCustomMetrics: { type: Map, of: Number },
 
     finalScore: { type: Number, default: 0 },
 
