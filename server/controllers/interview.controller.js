@@ -3,6 +3,7 @@ import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
+import { sendInterviewSummary } from "../services/mailer.service.js";
 
 export const analyzeResume = async (req, res) => {
   try {
@@ -376,6 +377,26 @@ export const finishInterview = async (req,res) => {
     interview.status = "completed";
 
     await interview.save();
+
+    const user = await User.findById(interview.userId);
+    if (user?.email) {
+      sendInterviewSummary({
+        toEmail: user.email,
+        userName: user.name,
+        report: {
+          finalScore: Number(finalScore.toFixed(1)),
+          confidence: Number(avgConfidence.toFixed(1)),
+          communication: Number(avgCommunication.toFixed(1)),
+          correctness: Number(avgCorrectness.toFixed(1)),
+          questionWiseScore: interview.questions.map((q) => ({
+            question: q.question,
+            score: q.score || 0,
+            feedback: q.feedback || "",
+          })),
+          interviewId: interview._id,
+        },
+      }).catch((err) => console.error("Email send failed:", err));
+    }
 
     return res.status(200).json({
        finalScore: Number(finalScore.toFixed(1)),

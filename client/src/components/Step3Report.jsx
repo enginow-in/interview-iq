@@ -1,4 +1,5 @@
 import React from 'react'
+import { useEffect, useState } from "react";
 import { FaArrowLeft } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import { motion } from "motion/react"
@@ -9,9 +10,28 @@ import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
 
 function Step3Report({ report }) {
+  const [showEmailToast, setShowEmailToast] = useState(true);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShowEmailToast(false), 5000);
+    return () => clearTimeout(timer);
+  }, []);
+
   if (!report) {
     return (
       <div className="min-h-screen flex items-center justify-center">
+        {showEmailToast && (
+          <div style={{
+            position: "fixed", top: "24px", right: "24px",
+            background: "#000", color: "#fff",
+            padding: "14px 20px", borderRadius: "12px",
+            fontSize: "14px", zIndex: 9999,
+            boxShadow: "0 4px 20px rgba(0,0,0,0.15)",
+            display: "flex", alignItems: "center", gap: "8px"
+          }}>
+            📧 Interview summary sent to your email
+          </div>
+        )}
         <p className="text-gray-500 text-lg">Loading Report...</p>
       </div>
     );
