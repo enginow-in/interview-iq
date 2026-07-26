@@ -19,3 +19,6 @@ yarn-error.log*
 .vscode/
 .idea/
 .DS_Store
+
+# Uploaded files
+uploads/
