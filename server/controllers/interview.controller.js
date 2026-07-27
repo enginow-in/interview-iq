@@ -3,6 +3,14 @@ import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
+import {
+  buildQuestionDocuments,
+  parseQuestions,
+  QUESTION_COUNT,
+} from "../utils/interviewQuestions.js";
+
+// Cost of generating one interview, in credits.
+const INTERVIEW_CREDIT_COST = 50;
 
 export const analyzeResume = async (req, res) => {
   try {
@@ -102,9 +110,9 @@ export const generateQuestion = async (req, res) => {
       });
     }
 
-    if (user.credits < 50) {
+    if (user.credits < INTERVIEW_CREDIT_COST) {
       return res.status(400).json({
-        message: "Not enough credits. Minimum 50 required."
+        message: `Not enough credits. Minimum ${INTERVIEW_CREDIT_COST} required.`
       });
     }
 
@@ -182,20 +190,20 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
 
     }
 
-    const questionsArray = aiResponse
-      .split("\n")
-      .map(q => q.trim())
-      .filter(q => q.length > 0)
-      .slice(0, 5);
+    // Strips numbering, list markers and markdown, and drops conversational
+    // preamble, so scaffolding like "Sure! Here are 5 questions:" cannot end up
+    // stored as question 1 and read aloud to the candidate.
+    const questionsArray = parseQuestions(aiResponse);
 
-    if (questionsArray.length === 0) {
-      
-      return res.status(500).json({
-        message: "AI failed to generate questions."
+    // Validated before any credits are spent: a short or unusable question set
+    // must not be billed as a full interview.
+    if (questionsArray.length < QUESTION_COUNT) {
+      return res.status(502).json({
+        message: `The AI did not return a complete set of ${QUESTION_COUNT} questions. No credits were used, please try again.`
       });
     }
 
-    user.credits -= 50;
+    user.credits -= INTERVIEW_CREDIT_COST;
     await user.save();
 
     const interview = await Interview.create({
@@ -204,11 +212,7 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       experience,
       mode,
       resumeText: safeResume,
-      questions: questionsArray.map((q, index) => ({
-        question: q,
-        difficulty: ["easy", "easy", "medium", "medium", "hard"][index],
-        timeLimit: [60, 60, 90, 90, 120][index],
-      }))
+      questions: buildQuestionDocuments(questionsArray)
     })
 
     res.json({
@@ -372,13 +376,16 @@ export const finishInterview = async (req,res) => {
       ? totalCorrectness / totalQuestions
       : 0;
 
-    interview.finalScore = finalScore;
+    // Rounded once, here, at the point of persistence. getInterviewReport
+    // returns this same stored value, so reopening a report from history
+    // cannot show a different score than the one shown when it was finished.
+    interview.finalScore = Number(finalScore.toFixed(1));
     interview.status = "completed";
 
     await interview.save();
 
     return res.status(200).json({
-       finalScore: Number(finalScore.toFixed(1)),
+       finalScore: interview.finalScore,
       confidence: Number(avgConfidence.toFixed(1)),
       communication: Number(avgCommunication.toFixed(1)),
       correctness: Number(avgCorrectness.toFixed(1)),
