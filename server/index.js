@@ -8,15 +8,25 @@ import authRouter from "./routes/auth.route.js"
 import userRouter from "./routes/user.route.js"
 import interviewRouter from "./routes/interview.route.js"
 import paymentRouter from "./routes/payment.route.js"
+import { csrfProtection, ensureCsrfCookie, originCheck } from "./middlewares/csrf.js"
+
+const CLIENT_URL = "http://localhost:5173"
 
 const app = express()
 app.use(cors({
-    origin:"http://localhost:5173",
+    origin:CLIENT_URL,
     credentials:true
 }))
 
 app.use(express.json())
 app.use(cookieParser())
+
+// CSRF protection, mounted globally and ahead of every router so a newly added
+// state-changing route is covered by default rather than by remembering.
+// Requires cookieParser above it.
+app.use(ensureCsrfCookie())
+app.use(originCheck(CLIENT_URL))
+app.use(csrfProtection())
 
 app.use("/api/auth" , authRouter)
 app.use("/api/user", userRouter)
