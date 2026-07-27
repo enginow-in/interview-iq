@@ -8,6 +8,7 @@ import authRouter from "./routes/auth.route.js"
 import userRouter from "./routes/user.route.js"
 import interviewRouter from "./routes/interview.route.js"
 import paymentRouter from "./routes/payment.route.js"
+import { errorHandler, notFoundHandler, registerProcessHandlers } from "./middlewares/errorHandler.js"
 
 const app = express()
 app.use(cors({
@@ -23,8 +24,15 @@ app.use("/api/user", userRouter)
 app.use("/api/interview" , interviewRouter)
 app.use("/api/payment" , paymentRouter)
 
+// Must be mounted after every router: the 404 catches unmatched routes, and the
+// error handler is terminal.
+app.use(notFoundHandler)
+app.use(errorHandler)
+
 const PORT = process.env.PORT || 6000
-app.listen(PORT , ()=>{
+const server = app.listen(PORT , ()=>{
     console.log(`Server running on port ${PORT}`)
     connectDb()
 })
+
+registerProcessHandlers(server)

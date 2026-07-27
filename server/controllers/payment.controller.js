@@ -31,7 +31,8 @@ export const createOrder = async (req,res) => {
 
     
     } catch (error) {
-         return res.status(500).json({message:`failed to create Razorpay order ${error}`})
+         console.error("failed to create Razorpay order:", error)
+         return res.status(500).json({message:"Could not start the payment. Please try again."})
     }
 }
 
@@ -82,6 +83,7 @@ export const verifyPayment = async (req,res) => {
     });
 
     } catch (error) {
-         return res.status(500).json({message:`failed to verify Razorpay payment ${error}`})
+         console.error("failed to verify Razorpay payment:", error)
+         return res.status(500).json({message:"Could not verify the payment. Please contact support if you were charged."})
     }
 }

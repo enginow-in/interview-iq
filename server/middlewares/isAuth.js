@@ -19,7 +19,10 @@ const isAuth = async (req,res,next) => {
    
 
     } catch (error) {
-        return res.status(500).json({message:`isAuth error ${error}`})
+        // Logged, not returned: the raw error names the JWT library and its
+        // failure mode ("JsonWebTokenError: jwt malformed", "TokenExpiredError").
+        console.error("isAuth error:", error)
+        return res.status(500).json({message:"Authentication failed"})
     }
     
 }

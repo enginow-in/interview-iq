@@ -25,7 +25,8 @@ export const googleAuth = async (req,res) => {
 
 
     } catch (error) {
-        return res.status(500).json({message:`Google auth error ${error}`})
+        console.error("Google auth error:", error)
+        return res.status(500).json({message:"Sign in failed. Please try again."})
     }
     
 }
@@ -35,7 +36,8 @@ export const logOut = async (req,res) => {
         await res.clearCookie("token")
         return res.status(200).json({message:"LogOut Successfully"})
     } catch (error) {
-         return res.status(500).json({message:`Logout error ${error}`})
+         console.error("logout error:", error)
+         return res.status(500).json({message:"Logout failed. Please try again."})
     }
     
 }

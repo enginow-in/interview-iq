@@ -71,13 +71,12 @@ Return strictly JSON:
     });
 
   } catch (error) {
-    console.error(error);
-
     if (req.file && fs.existsSync(req.file.path)) {
       fs.unlinkSync(req.file.path);
     }
 
-    return res.status(500).json({ message: error.message });
+    console.error("failed to analyze resume:", error)
+    return res.status(500).json({message:"Could not read the resume. Please upload a valid PDF and try again."})
   }
 };
 
@@ -218,7 +217,8 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
       questions: interview.questions
     });
   } catch (error) {
-    return res.status(500).json({message:`failed to create interview ${error}`})
+    console.error("failed to create interview:", error)
+    return res.status(500).json({message:"Could not create the interview. Please try again."})
   }
 }
 
@@ -328,7 +328,8 @@ Answer: ${answer}
 
     return res.status(200).json({feedback :parsed.feedback})
   } catch (error) {
-    return res.status(500).json({message:`failed to submit answer ${error}`})
+    console.error("failed to submit answer:", error)
+    return res.status(500).json({message:"Could not submit the answer. Please try again."})
 
   }
 }
@@ -392,7 +393,8 @@ export const finishInterview = async (req,res) => {
       })),
     })
   } catch (error) {
-    return res.status(500).json({message:`failed to finish Interview ${error}`})
+    console.error("failed to finish interview:", error)
+    return res.status(500).json({message:"Could not finish the interview. Please try again."})
   }
 }
 
@@ -406,7 +408,8 @@ export const getMyInterviews = async (req,res) => {
     return res.status(200).json(interviews)
 
   } catch (error) {
-     return res.status(500).json({message:`failed to find currentUser Interview ${error}`})
+     console.error("failed to load interview history:", error)
+     return res.status(500).json({message:"Could not load your interview history. Please try again."})
   }
 }
 
@@ -451,7 +454,8 @@ export const getInterviewReport = async (req,res) => {
     });
 
   } catch (error) {
-    return res.status(500).json({message:`failed to find currentUser Interview report ${error}`})
+    console.error("failed to load interview report:", error)
+    return res.status(500).json({message:"Could not load the interview report. Please try again."})
   }
 }
 
