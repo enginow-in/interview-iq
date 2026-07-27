@@ -82,6 +82,21 @@ Return strictly JSON:
 };
 
 
+/**
+ * Index of the first question that has not been submitted yet.
+ *
+ * A question counts as submitted once it carries feedback, which submitAnswer
+ * always writes -- including for a skipped or timed-out answer. Returns
+ * questions.length when every question has been answered.
+ */
+const findFirstUnansweredIndex = (interview) => {
+  const index = interview.questions.findIndex(
+    (question) => !question.feedback || !question.feedback.trim()
+  );
+
+  return index === -1 ? interview.questions.length : index;
+};
+
 export const generateQuestion = async (req, res) => {
   try {
     let { role, experience, mode, resumeText, projects, skills } = req.body
@@ -105,6 +120,21 @@ export const generateQuestion = async (req, res) => {
     if (user.credits < 50) {
       return res.status(400).json({
         message: "Not enough credits. Minimum 50 required."
+      });
+    }
+
+    // Refuse to create -- and bill for -- a second interview while one is still
+    // open. The client offers the choice to resume or discard, so an
+    // interrupted interview cannot be silently replaced by a paid new one.
+    const activeInterview = await Interview.findOne({
+      userId: req.userId,
+      status: "Incompleted"
+    }).sort({ createdAt: -1 });
+
+    if (activeInterview) {
+      return res.status(409).json({
+        message: "You already have an interview in progress. Resume it or discard it before starting a new one.",
+        activeInterviewId: activeInterview._id
       });
     }
 
@@ -229,6 +259,16 @@ export const submitAnswer = async (req, res) => {
 
     const interview = await Interview.findById(interviewId)
     const question = interview.questions[questionIndex]
+
+    // Resuming an interview makes an already-scored question reachable again.
+    // Re-submitting must not overwrite the recorded answer or spend another
+    // AI call on it.
+    if (question?.feedback && question.feedback.trim()) {
+      return res.status(409).json({
+        message: "This question has already been answered.",
+        feedback: question.feedback
+      });
+    }
 
     // If no answer
     if (!answer) {
@@ -396,6 +436,78 @@ export const finishInterview = async (req,res) => {
   }
 }
 
+
+/**
+ * The caller's most recent unfinished interview, if any, with enough detail for
+ * the client to pick up where it left off.
+ *
+ * Scoped strictly to req.userId. No interview id is accepted from the client,
+ * so this cannot be used to reach someone else's session.
+ */
+export const getActiveInterview = async (req,res) => {
+  try {
+    const interview = await Interview.findOne({
+      userId: req.userId,
+      status: "Incompleted"
+    }).sort({ createdAt: -1 });
+
+    if (!interview) {
+      return res.status(200).json({ activeInterview: null });
+    }
+
+    const totalQuestions = interview.questions.length;
+    const firstUnanswered = findFirstUnansweredIndex(interview);
+    const allAnswered = firstUnanswered >= totalQuestions;
+
+    const user = await User.findById(req.userId).select("name");
+
+    return res.status(200).json({
+      activeInterview: {
+        interviewId: interview._id,
+        userName: user?.name || "",
+        role: interview.role,
+        experience: interview.experience,
+        mode: interview.mode,
+        createdAt: interview.createdAt,
+        questions: interview.questions,
+        totalQuestions,
+        answeredCount: firstUnanswered,
+        // Clamped so the client never indexes past the last question. When
+        // every question is answered the interview only needs finishing.
+        resumeIndex: allAnswered ? Math.max(totalQuestions - 1, 0) : firstUnanswered,
+        allAnswered
+      }
+    });
+
+  } catch (error) {
+    return res.status(500).json({message:`failed to find active Interview ${error}`})
+  }
+}
+
+/**
+ * Abandon the caller's unfinished interview so a new one can be started.
+ *
+ * The record is kept and marked abandoned rather than deleted, so the credits
+ * that were spent on it remain accounted for in the user's history.
+ */
+export const discardActiveInterview = async (req,res) => {
+  try {
+    const interview = await Interview.findOneAndUpdate(
+      { userId: req.userId, status: "Incompleted" },
+      { status: "abandoned" },
+      { sort: { createdAt: -1 } }
+    );
+
+    if (!interview) {
+      return res.status(404).json({ message: "No interview in progress." });
+    }
+
+    return res.status(200).json({ message: "Interview discarded." });
+
+  } catch (error) {
+    return res.status(500).json({message:`failed to discard Interview ${error}`})
+  }
+}
 
 export const getMyInterviews = async (req,res) => {
   try {

@@ -11,19 +11,29 @@ import axios from "axios"
 import { ServerUrl } from '../App'
 import { BsArrowRight } from 'react-icons/bs'
 
-function Step2Interview({ interviewData, onFinish }) {
+function Step2Interview({ interviewData, onFinish, startIndex = 0 }) {
   const { interviewId, questions, userName } = interviewData;
-  const [isIntroPhase, setIsIntroPhase] = useState(true);
+
+  // A resumed interview opens on the first unanswered question rather than at
+  // the beginning. Clamped so a stale index can never land out of range.
+  const initialIndex =
+    Number.isInteger(startIndex) && startIndex > 0
+      ? Math.min(startIndex, Math.max(questions.length - 1, 0))
+      : 0;
+
+  // The greeting belongs to the start of an interview, not to picking one back
+  // up, so a resumed session goes straight to the question.
+  const [isIntroPhase, setIsIntroPhase] = useState(initialIndex === 0);
 
   const [isMicOn, setIsMicOn] = useState(true);
   const recognitionRef = useRef(null);
   const [isAIPlaying, setIsAIPlaying] = useState(false);
 
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [answer, setAnswer] = useState("");
   const [feedback, setFeedback] = useState("");
   const [timeLeft, setTimeLeft] = useState(
-    questions[0]?.timeLimit || 60
+    questions[initialIndex]?.timeLimit || 60
   );
   const [selectedVoice, setSelectedVoice] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);

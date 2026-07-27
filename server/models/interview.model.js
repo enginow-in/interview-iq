@@ -40,8 +40,11 @@ const interviewSchema = new mongoose.Schema({
     finalScore: { type: Number, default: 0 },
 
     status: {
+      // "abandoned" marks an interview the user explicitly discarded instead of
+      // resuming. Kept rather than deleted so the credits spent on it stay
+      // accounted for in the user's history.
       type: String,
-      enum: ["Incompleted", "completed"],
+      enum: ["Incompleted", "completed", "abandoned"],
       default: "Incompleted",
     }
 },{timestamps:true})
