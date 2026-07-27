@@ -10,6 +10,7 @@ export const getCurrentUser = async (req,res) => {
         }
         return res.status(200).json(user)
     } catch (error) {
-         return res.status(500).json({message:`failed to get currentUser ${error}`})
+         console.error("failed to get current user:", error)
+         return res.status(500).json({message:"Could not load your account. Please try again."})
     }
 }
