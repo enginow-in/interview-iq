@@ -25,7 +25,12 @@ function Step2Interview({ interviewData, onFinish }) {
   const [timeLeft, setTimeLeft] = useState(
     questions[0]?.timeLimit || 60
   );
-  const [selectedVoice, setSelectedVoice] = useState(null);
+  // The voice is tracked by its URI rather than as a SpeechSynthesisVoice
+  // object. getVoices() does not guarantee stable object identities, so keeping
+  // the object in state made every voice-list refresh look like a state change
+  // and re-ran the narration effect below.
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState(null);
+  const selectedVoiceURIRef = useRef(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [voiceGender, setVoiceGender] = useState("female");
   const [subtitle, setSubtitle] = useState("");
@@ -37,10 +42,10 @@ function Step2Interview({ interviewData, onFinish }) {
 
 
   useEffect(() => {
-    const loadVoices = () => {
-      const voices = window.speechSynthesis.getVoices();
-      if (!voices.length) return;
+    const synth = window.speechSynthesis;
+    if (!synth) return;
 
+    const pickVoice = (voices) => {
       // Try known female voices first
       const femaleVoice =
         voices.find(v =>
@@ -50,9 +55,7 @@ function Step2Interview({ interviewData, onFinish }) {
         );
 
       if (femaleVoice) {
-        setSelectedVoice(femaleVoice);
-        setVoiceGender("female");
-        return;
+        return { voice: femaleVoice, gender: "female" };
       }
 
       // Try known male voices
@@ -64,33 +67,115 @@ function Step2Interview({ interviewData, onFinish }) {
         );
 
       if (maleVoice) {
-        setSelectedVoice(maleVoice);
-        setVoiceGender("male");
-        return;
+        return { voice: maleVoice, gender: "male" };
       }
 
       // Fallback: first voice (assume female)
-      setSelectedVoice(voices[0]);
-      setVoiceGender("female");
+      return { voice: voices[0], gender: "female" };
+    };
+
+    const loadVoices = () => {
+      const voices = synth.getVoices();
+      if (!voices.length) return;
+
+      // Chrome fires voiceschanged more than once per page. Once a voice is in
+      // use, keep it as long as it is still available, so a refresh cannot
+      // restart narration or flip the avatar gender mid-interview.
+      const currentURI = selectedVoiceURIRef.current;
+      if (currentURI && voices.some(v => v.voiceURI === currentURI)) return;
+
+      const { voice, gender } = pickVoice(voices);
+      if (!voice) return;
+
+      selectedVoiceURIRef.current = voice.voiceURI;
+      setSelectedVoiceURI(voice.voiceURI);
+      setVoiceGender(gender);
     };
 
     loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
+
+    // addEventListener rather than assigning the singleton onvoiceschanged
+    // property, so this component's handler can be removed on unmount and does
+    // not clobber (or outlive) any other listener.
+    synth.addEventListener("voiceschanged", loadVoices);
+
+    return () => synth.removeEventListener("voiceschanged", loadVoices);
 
   }, [])
 
   const videoSource = voiceGender === "male" ? maleVideo : femaleVideo;
 
 
+  // Settles the utterance currently being spoken. speechSynthesis.cancel() is
+  // not guaranteed to fire onend for the utterance it discards, so without this
+  // an `await speakText(...)` on a superseded utterance never returns — and if
+  // that await is the one in handleNext, the interview stops responding.
+  const pendingSpeechRef = useRef(null);
+
+  const settlePendingSpeech = () => {
+    const supersede = pendingSpeechRef.current;
+    pendingSpeechRef.current = null;
+    if (supersede) supersede();
+  };
+
   /* ---------------- SPEAK FUNCTION ---------------- */
   const speakText = (text) => {
     return new Promise((resolve) => {
-      if (!window.speechSynthesis || !selectedVoice) {
+      const synth = window.speechSynthesis;
+      const voiceURI = selectedVoiceURIRef.current;
+
+      if (!synth || !voiceURI) {
         resolve();
         return;
       }
 
-      window.speechSynthesis.cancel();
+      // Resolved at call time, so a refreshed voice list is picked up without
+      // the component having to re-render.
+      const voice = synth.getVoices().find(v => v.voiceURI === voiceURI);
+
+      if (!voice) {
+        resolve();
+        return;
+      }
+
+      let settled = false;
+
+      const settle = (runSideEffects) => {
+        if (settled) return;
+        settled = true;
+
+        if (pendingSpeechRef.current === supersede) {
+          pendingSpeechRef.current = null;
+        }
+
+        if (!runSideEffects) {
+          // Superseded by a newer utterance, which owns the UI state now.
+          resolve();
+          return;
+        }
+
+        videoRef.current?.pause();
+        if (videoRef.current) {
+          videoRef.current.currentTime = 0;
+        }
+        setIsAIPlaying(false);
+
+        if (isMicOn) {
+          startMic();
+        }
+        setTimeout(() => {
+          setSubtitle("");
+          resolve();
+        }, 300);
+      };
+
+      const supersede = () => settle(false);
+      const finish = () => settle(true);
+
+      // Settle the previous utterance before discarding it.
+      settlePendingSpeech();
+      synth.cancel();
+      pendingSpeechRef.current = supersede;
 
       // Add natural pauses after commas and periods
       const humanText = text
@@ -99,7 +184,7 @@ function Step2Interview({ interviewData, onFinish }) {
 
       const utterance = new SpeechSynthesisUtterance(humanText);
 
-      utterance.voice = selectedVoice;
+      utterance.voice = voice;
 
       // Human-like pacing
       utterance.rate = 0.92;     // slightly slower than normal
@@ -112,35 +197,33 @@ function Step2Interview({ interviewData, onFinish }) {
         videoRef.current?.play();
       };
 
-
-      utterance.onend = () => {
-        videoRef.current?.pause();
-        videoRef.current.currentTime = 0;
-        setIsAIPlaying(false);
-
-
-
-        if (isMicOn) {
-          startMic();
-        }
-        setTimeout(() => {
-          setSubtitle("");
-          resolve();
-        }, 300);
-      };
+      utterance.onend = finish;
+      utterance.onerror = finish;
 
 
       setSubtitle(text);
 
-      window.speechSynthesis.speak(utterance);
+      synth.speak(utterance);
     });
   };
 
 
+  // Remembers which stage has already been narrated, so an unrelated re-render
+  // cannot restart the intro or re-read a question that was already asked.
+  const narratedStageRef = useRef(null);
+
   useEffect(() => {
-    if (!selectedVoice) {
+    if (!selectedVoiceURI) {
       return;
     }
+
+    const stage = isIntroPhase ? "intro" : `question-${currentIndex}`;
+
+    if (narratedStageRef.current === stage) {
+      return;
+    }
+    narratedStageRef.current = stage;
+
     const runIntro = async () => {
       if (isIntroPhase) {
         await speakText(
@@ -172,7 +255,7 @@ function Step2Interview({ interviewData, onFinish }) {
     runIntro()
 
 
-  }, [selectedVoice, isIntroPhase, currentIndex])
+  }, [selectedVoiceURI, isIntroPhase, currentIndex])
 
 
 
@@ -317,7 +400,9 @@ setIsSubmitting(false)
         recognitionRef.current.abort();
       }
 
-      window.speechSynthesis.cancel();
+      // Release any await still waiting on speech before tearing it down.
+      settlePendingSpeech();
+      window.speechSynthesis?.cancel();
     };
   }, []);
 
