@@ -5,8 +5,6 @@ import { motion } from "motion/react"
 import { buildStyles, CircularProgressbar } from 'react-circular-progressbar';
 import 'react-circular-progressbar/dist/styles.css';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
-import jsPDF from "jspdf"
-import autoTable from "jspdf-autotable"
 
 function Step3Report({ report }) {
   if (!report) {
@@ -54,7 +52,15 @@ function Step3Report({ report }) {
   const percentage = (score / 10) * 100;
 
 
-  const downloadPDF = () => {
+  const downloadPDF = async () => {
+  // Imported on click rather than at module scope. jsPDF, html2canvas and
+  // dompurify are roughly 380kB and are used only by this button, so a static
+  // import shipped them to every visitor including the landing page.
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable"),
+  ]);
+
   const doc = new jsPDF("p", "mm", "a4");
 
   const pageWidth = doc.internal.pageSize.getWidth();

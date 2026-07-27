@@ -6,6 +6,7 @@ import axios from 'axios';
 import { ServerUrl } from '../App';
 import { useDispatch } from 'react-redux';
 import { setUserData } from '../redux/userSlice';
+import { loadRazorpay } from '../utils/razorpay';
 function Pricing() {
   const navigate = useNavigate()
   const [selectedPlan, setSelectedPlan] = useState("free");
@@ -61,6 +62,15 @@ function Pricing() {
   const handlePayment = async (plan) => {
     try {
       setLoadingPlan(plan.id)
+
+      // Fetched on demand instead of blocking every page load.
+      const razorpayReady = await loadRazorpay()
+
+      if (!razorpayReady) {
+        setLoadingPlan(null)
+        alert("Could not load the payment gateway. Please check your connection and try again.")
+        return
+      }
 
       const amount =  
       plan.id === "basic" ? 100 :
