@@ -203,7 +203,14 @@ function Home() {
                     className='bg-white border border-gray-200 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all'>
                     <div className='flex flex-col md:flex-row items-center gap-8'>
                       <div className='w-full md:w-1/2 flex justify-center'>
-                        <img src={item.image} alt={item.title} className='w-full h-auto object-contain max-h-64' />
+                        <img
+                          src={item.image}
+                          alt={item.title}
+                          loading="lazy"
+                          decoding="async"
+                          width="640"
+                          height="400"
+                          className='w-full h-auto object-contain max-h-64' />
                       </div>
 
                       <div className='w-full md:w-1/2'>
@@ -284,6 +291,10 @@ function Home() {
                         <img
                           src={mode.img}
                           alt={mode.title}
+                          loading="lazy"
+                          decoding="async"
+                          width="112"
+                          height="112"
                           className="w-28 h-28 object-contain"
                         />
                       </div>
