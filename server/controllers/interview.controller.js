@@ -55,7 +55,11 @@ Return strictly JSON:
     ];
 
 
-    const aiResponse = await askAi(messages)
+    const aiResponse = await askAi(messages, {
+      label: "analyzeResume",
+      maxTokens: 500,
+      temperature: 0,
+    })
 
     const parsed = JSON.parse(aiResponse);
 
@@ -172,7 +176,10 @@ Make questions based on the candidate’s role, experience,interviewMode, projec
     ];
 
 
-    const aiResponse = await askAi(messages)
+    const aiResponse = await askAi(messages, {
+      label: "generateQuestion",
+      maxTokens: 400,
+    })
 
     if (!aiResponse || !aiResponse.trim()) {
            
@@ -312,7 +319,11 @@ Answer: ${answer}
     ];
 
 
-    const aiResponse = await askAi(messages)
+    const aiResponse = await askAi(messages, {
+      label: "submitAnswer",
+      maxTokens: 200,
+      temperature: 0,
+    })
 
 
     const parsed = JSON.parse(aiResponse);
