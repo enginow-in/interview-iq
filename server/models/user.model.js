@@ -13,6 +13,13 @@ const userSchema = new mongoose.Schema({
     credits:{
         type:Number,
         default:100
+    },
+    // Incremented to invalidate every session token issued so far. Tokens carry
+    // the value they were signed with, and isAuth rejects any that no longer
+    // match, which is what makes logout and revocation actually end a session.
+    tokenVersion:{
+        type:Number,
+        default:0
     }
 
 }, {timestamps:true})
