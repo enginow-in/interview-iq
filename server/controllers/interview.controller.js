@@ -3,6 +3,7 @@ import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import { askAi } from "../services/openRouter.service.js";
 import User from "../models/user.model.js";
 import Interview from "../models/interview.model.js";
+import { MAX_RESUME_CHARS, MAX_RESUME_PAGES } from "../config/limits.js";
 
 export const analyzeResume = async (req, res) => {
   try {
@@ -18,19 +19,42 @@ export const analyzeResume = async (req, res) => {
 
     let resumeText = "";
 
-    // Extract text from all pages
-    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    // Bounded extraction. The 5MB upload limit bounds the compressed PDF, not
+    // the text inside it: a 500-page document fits under 5MB and yields around
+    // 1.8 million characters, which cannot be sent back to this API and does
+    // not fit the model's context window either.
+    const totalPages = pdf.numPages;
+    const pageLimit = Math.min(totalPages, MAX_RESUME_PAGES);
+
+    // Counts pages actually consumed, which is not the same as the page limit:
+    // the character cap can stop extraction earlier. The user is told this
+    // number, so it has to be the real one.
+    let pagesRead = 0;
+
+    for (let pageNum = 1; pageNum <= pageLimit; pageNum++) {
       const page = await pdf.getPage(pageNum);
       const content = await page.getTextContent();
 
       const pageText = content.items.map(item => item.str).join(" ");
       resumeText += pageText + "\n";
+      pagesRead = pageNum;
+
+      if (resumeText.length >= MAX_RESUME_CHARS) {
+        break;
+      }
     }
 
 
     resumeText = resumeText
       .replace(/\s+/g, " ")
       .trim();
+
+    let truncated = pagesRead < totalPages;
+
+    if (resumeText.length > MAX_RESUME_CHARS) {
+      resumeText = resumeText.slice(0, MAX_RESUME_CHARS).trim();
+      truncated = true;
+    }
 
     const messages = [
       {
@@ -67,7 +91,12 @@ Return strictly JSON:
       experience: parsed.experience,
       projects: parsed.projects,
       skills: parsed.skills,
-      resumeText
+      resumeText,
+      // So the UI can say which part of the document was actually read,
+      // instead of silently working from partial data.
+      truncated,
+      pagesRead,
+      totalPages
     });
 
   } catch (error) {
@@ -116,7 +145,13 @@ export const generateQuestion = async (req, res) => {
       ? skills.join(", ")
       : "None";
 
-    const safeResume = resumeText?.trim() || "None";
+    // resumeText comes back from the client, so it is not necessarily what was
+    // extracted. Clamp it to the same ceiling before it reaches the model or
+    // the database.
+    const trimmedResume = resumeText?.trim() || "";
+    const safeResume = trimmedResume
+      ? trimmedResume.slice(0, MAX_RESUME_CHARS)
+      : "None";
 
     const userPrompt = `
     Role:${role}
