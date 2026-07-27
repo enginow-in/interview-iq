@@ -25,19 +25,21 @@ function Step1SetUp({ onStart }) {
     const [resumeText, setResumeText] = useState("");
     const [analysisDone, setAnalysisDone] = useState(false);
     const [analyzing, setAnalyzing] = useState(false);
+    const [resumeNotice, setResumeNotice] = useState("");
+    const [error, setError] = useState("");
 
 
     const handleUploadResume = async () => {
         if (!resumeFile || analyzing) return;
         setAnalyzing(true)
+        setError("")
+        setResumeNotice("")
 
         const formdata = new FormData()
         formdata.append("resume", resumeFile)
 
         try {
             const result = await axios.post(ServerUrl + "/api/interview/resume", formdata, { withCredentials: true })
-
-            console.log(result.data)
 
             setRole(result.data.role || "");
             setExperience(result.data.experience || "");
@@ -46,19 +48,29 @@ function Step1SetUp({ onStart }) {
             setResumeText(result.data.resumeText || "");
             setAnalysisDone(true);
 
+            if (result.data.truncated) {
+                setResumeNotice(
+                    `This document is ${result.data.totalPages} pages. We read the first ${result.data.pagesRead} and used them to prepare your interview.`
+                );
+            }
+
             setAnalyzing(false);
 
         } catch (error) {
             console.log(error)
+            setError(
+                error?.response?.data?.message ||
+                "Could not read that resume. Please try a different PDF."
+            );
             setAnalyzing(false);
         }
     }
 
     const handleStart = async () => {
         setLoading(true)
+        setError("")
         try {
-           const result = await axios.post(ServerUrl + "/api/interview/generate-questions" , {role, experience, mode , resumeText, projects, skills } , {withCredentials:true}) 
-           console.log(result.data)
+           const result = await axios.post(ServerUrl + "/api/interview/generate-questions" , {role, experience, mode , resumeText, projects, skills } , {withCredentials:true})
            if(userData){
             dispatch(setUserData({...userData , credits:result.data.creditsLeft}))
            }
@@ -67,6 +79,10 @@ function Step1SetUp({ onStart }) {
 
         } catch (error) {
             console.log(error)
+            setError(
+                error?.response?.data?.message ||
+                "Could not start the interview. Please try again."
+            );
             setLoading(false)
         }
     }
@@ -248,6 +264,18 @@ function Step1SetUp({ onStart }) {
                             </motion.div>
                         )}
 
+
+                        {resumeNotice && (
+                            <div className='bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-xl p-4'>
+                                {resumeNotice}
+                            </div>
+                        )}
+
+                        {error && (
+                            <div className='bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl p-4'>
+                                {error}
+                            </div>
+                        )}
 
                         <motion.button
                         onClick={handleStart}
