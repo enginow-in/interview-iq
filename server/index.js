@@ -7,13 +7,18 @@ import cors from "cors"
 import authRouter from "./routes/auth.route.js"
 import userRouter from "./routes/user.route.js"
 import interviewRouter from "./routes/interview.route.js"
-import paymentRouter from "./routes/payment.route.js"
+import paymentRouter, { paymentWebhookRouter } from "./routes/payment.route.js"
 
 const app = express()
 app.use(cors({
     origin:"http://localhost:5173",
     credentials:true
 }))
+
+// Must precede express.json(): the webhook signature is computed over the raw
+// request bytes, and once express.json() has consumed the stream those bytes
+// cannot be recovered.
+app.use("/api/payment/webhook" , paymentWebhookRouter)
 
 app.use(express.json())
 app.use(cookieParser())
